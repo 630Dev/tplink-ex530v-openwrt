@@ -1,0 +1,10 @@
+# Tum metin dosyalari repoda LF kalsin.
+# OpenWrt shell script'leri ve config'leri CRLF ile calismaz.
+* text=auto eol=lf
+
+# Binary'ler dokunulmasin
+*.bin binary
+*.apk binary
+*.png binary
+*.jpg binary
+*.squashfs binary
