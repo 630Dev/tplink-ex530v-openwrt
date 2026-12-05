@@ -1,0 +1,75 @@
+# Changelog
+
+Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay repo ve
+`eca3d0b335` üzerine uygulanıyor.
+
+---
+
+## 2026-12-06
+
+### Eklendi
+- mDNS reflector: `avahi-dbus-daemon`, `avahi-utils`,
+  `avahi-daemon-service-http`, `avahi-daemon-service-ssh`, `umdns`, `dbus`,
+  `libdbus`
+- `files/etc/avahi/avahi-daemon.conf` — reflector hazır, `allow-interfaces`
+  iki subnet'i de kapsıyor
+- `files/etc/uci-defaults/95-enable-avahi` — ilk boot'ta servisi aktive ediyor
+- Teşhis paketleri: `tcpdump`, `ethtool`, `htop`, `mtr-nojson`, `bind-dig`,
+  `arp-scan`, `usbutils`, `pciutils`, `ncdu`
+- Shell araçları: `nano`, `screen`, `tmux`, `curl`, `wget-ssl`
+- `tc-full`, `ip-full` — `tc filter show` feed olmadan çalışsın diye
+- Storage: `block-mount`, `e2fsprogs`, `dosfstools`, `f2fs-tools`
+- `dnsmasq-full`, `openssh-sftp-server`
+- `luci-app-commands`, `luci-app-ttyd`
+- `docs/ROUTER-MODE.md` — iki mod karşılaştırması ve geçiş config'i
+
+### Değişti
+- `bridger`, `2026-09-18~2a2d1261` sürümüne pinlendi (önceki:
+  `2026-03-23~de7e00a5`). Eski sürüm kernel 6.18'de hardware flow counter'larını
+  okuyamıyordu; flow'lar her saniye silinip yeniden kuruluyordu.
+  Ayrıntı: `docs/OUR-CHANGES.md`
+- Build dokümanı baştan yazıldı, üç ortam tuzağı eklendi
+- README yeniden yazıldı
+
+### Notlar
+- `CONFIG_EXTRA_FIRMWARE` ile NPU firmware'ini kernel'e gömme denemesi
+  bırakıldı. `firmware: unavailable` yanlış alarmdı; NPU firmware'i normal
+  yoldan sorunsuz boot ediyor. `docs/TESTING.md`'ye bakın.
+
+### Ölçümler (bu build)
+- Kablolu: 940 Mbps
+- Wi-Fi upload: 519 Mbps, CPU %5–7 (spec: ~464 Mbps, %6)
+- Wi-Fi download, router mode: ~700 Mbps
+- Wi-Fi download, dumb AP: ~500 Mbps
+- NPU: OpenNPU v8.0.0_KITE, 4/4 core self-test ok
+
+---
+
+## 2026-12-03
+
+### Eklendi
+- `bridger` ve `iperf3` ilk kez imaja eklendi
+- `docs/BUILD.md` ilk hali
+
+### Notlar
+- Üç build ortamı sorunu bulundu ve dokümante edildi: root build,
+  git worktree, gömülü fakeroot. Hiçbiri source ile ilgili değildi.
+- İlk temiz build: `eca3d0b335`, kernel 6.18.55, `rc=0`.
+
+---
+
+## 2026-12-02
+
+### Eklendi
+- `bridger` ve dependency'leri (`kmod-sched-core`, `-act-vlan`, `-bpf`,
+  `-flower`, `libbpf`, `libnl-tiny`, `libudebug`)
+- `tc-bpf` (sadece doğrulama için, imaja girmedi)
+
+### Notlar
+- bridger'ın eski sürümünde hardware counter bug'ı tespit edildi:
+  `Netlink error(-2): Filter with specified priority/protocol not found`,
+  ardından `cur_packets=0` ve sürekli flow silme.
+- `bridger_input` BPF programının altı bridge portuna da takıldığı doğrulandı
+  (`cls_bpf` refcount 7).
+- Bridged trafik için tc-flower kuralı üretilmediği tespit edildi — `flow.c`
+  içindeki `!dev->br` koşulu yüzünden, tasarım gereği.

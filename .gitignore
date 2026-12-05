@@ -1,6 +1,16 @@
-*.bin
-*.itb
-*.squashfs
-*.img
-*.tar.gz
+# OpenWrt build çıktıları
+/bin
+/build_dir
+/staging_dir
+/tmp
+/logs
+/dl
+/feeds
+/feeds.conf
+/.config
+/.config.old
+/toolchain
+/llvm-bpf
+*.o
+*.swp
 .DS_Store

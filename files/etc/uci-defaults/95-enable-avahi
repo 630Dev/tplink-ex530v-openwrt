@@ -1,0 +1,4 @@
+#!/bin/sh
+# Enable avahi-daemon (mDNS reflector across subnets) on first boot
+[ -x /etc/init.d/avahi-daemon ] && /etc/init.d/avahi-daemon enable
+exit 0
