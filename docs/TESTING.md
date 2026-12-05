@@ -9,7 +9,7 @@ EX530v v1, kernel 6.18.55. Hepsinde `iperf3`, 5 paralel stream (`-P 5`),
 
 | Test | Sonuç |
 |---|---|
-| Kablolu ↔ kablolu (bridge) | **940 Mbps** |
+| Kablolu ↔ kablolu (bridge) | **~900 Mbps** |
 
 Datapath'ın referansı bu. Wi-Fi hızlarından hangisi olursa olsun, kablolu hat
 gigabit ve sorunsuz.
@@ -43,11 +43,12 @@ Bu yol ancak cihaz **router mode**'dayken devreye giriyor.
 
 | Mod | Sonuç |
 |---|---|
-| **Router mode** (NAT + DHCP, alt subnet) | **~700 Mbps** |
+| **Router mode** (NAT + DHCP, alt subnet) | **~850 Mbps** |
 | Dumb AP, bridge mode | ~500 Mbps |
 
-Router mode'daki ~700 Mbps, ana router'ın aynı telefonla verdiği ~750 Mbps'ye çok
-yakın. İki cihaz da EX530v, yani fark donanım değil, **mod**.
+Router mode'daki ~850 Mbps, spec aralığının (736–848) tam üst ucunda ve ana
+router'ın aynı telefonla verdiği ~750 Mbps'nin üzerinde. İki cihaz da EX530v,
+yani fark donanım değil, **mod**.
 
 ---
 

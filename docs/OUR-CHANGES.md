@@ -88,7 +88,7 @@ strings usr/sbin/bridger | grep -c nl_geterror        # yeni build'de >= 1
 **Dumb AP** modunda istemciler ana router'ın subnet'ini paylaşıyor, mDNS
 kendiliğinden çalışıyor.
 
-**Router** modunda — WED hardware path'i ve ~700 Mbps'yi açan mod — AP kablosuz
+**Router** modunda — WED hardware path'i ve ~850 Mbps'yi açan mod — AP kablosuz
 istemcileri kendi subnet'ine alıyor (`192.168.1.0/24` arkasında
 `192.168.2.0/24`). Multicast o sınırı geçmiyor, dolayısıyla kablosuz
 istemcilerden şunlar çalışmıyor:

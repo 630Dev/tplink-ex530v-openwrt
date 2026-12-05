@@ -6,7 +6,7 @@ istediğinize karar vermeden önce ikisini de bilmeniz gerekiyor.
 | | Dumb AP (bridge) | Router mode (NAT + DHCP) |
 |---|---|---|
 | İstemci IP'leri | `192.168.1.x`, ana router ile aynı | `192.168.2.x`, AP'nin kendi subnet'i |
-| Wi-Fi download | ~500 Mbps | **~700 Mbps** |
+| Wi-Fi download | ~500 Mbps | **~850 Mbps** |
 | WED hardware path | kullanılmıyor | **aktif** |
 | NPU upload offload | aktif | aktif |
 | AirPrint / AirPlay / Chromecast | sorunsuz | reflector gerekiyor |
@@ -81,7 +81,7 @@ iperf3 -c 192.168.2.1 -R -t 30 -P 5
 `-R` önemli: reverse modda AP gönderiyor, yani **download** yönü ölçülüyor. Bu
 WED yolunu test eden yön.
 
-`~700 Mbps` görmelisiniz. Şu iki kontrol de işe yarar:
+`~850 Mbps` görmelisiniz. Şu iki kontrol de işe yarar:
 
 ```sh
 # flow offload gerçekten aktif mi
@@ -142,7 +142,7 @@ boot varsayılanlarını uygulamasına izin verin.
 ## Hangisini seçmeli
 
 **Router mode**, eğer:
-- ~700 Mbps istiyorsanız
+- ~850 Mbps istiyorsanız
 - Çift NAT sizin için sorun değilse
 - mDNS reflector yeterliyse (AirPrint/Chromecast çoğu durumda çalışır)
 

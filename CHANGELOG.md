@@ -37,9 +37,9 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
   yoldan sorunsuz boot ediyor. `docs/TESTING.md`'ye bakın.
 
 ### Ölçümler (bu build)
-- Kablolu: 940 Mbps
+- Kablolu: ~900 Mbps
 - Wi-Fi upload: 519 Mbps, CPU %5–7 (spec: ~464 Mbps, %6)
-- Wi-Fi download, router mode: ~700 Mbps
+- Wi-Fi download, router mode: ~850 Mbps
 - Wi-Fi download, dumb AP: ~500 Mbps
 - NPU: OpenNPU v8.0.0_KITE, 4/4 core self-test ok
 
