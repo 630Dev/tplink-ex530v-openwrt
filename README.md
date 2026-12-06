@@ -123,9 +123,9 @@ Kernel 6.18.55 çalışan bir EX530v v1 üzerinde doğrulandı:
 | Özellik | Sonuç |
 |---|---|
 | Flash'tan boot, UBI rootfs + overlay | çalışıyor |
-| Kablolu hız | 940 Mbps |
+| Kablolu hız | ~900 Mbps |
 | Wi-Fi upload (NPU → PPE) | 519 Mbps, CPU %5–7 |
-| Wi-Fi download, **router mode** (PPE → WDMA → WED) | **~700 Mbps** |
+| Wi-Fi download, **router mode** (PPE → WDMA → WED) | **~850 Mbps** |
 | Wi-Fi download, dumb AP bridge mode | ~500 Mbps |
 | NPU firmware | OpenNPU v8.0.0_KITE, 4/4 core self-test ok |
 | Alt ağlar arası mDNS | avahi reflector, ilk boot'ta aktif |
