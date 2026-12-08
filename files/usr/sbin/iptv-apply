@@ -1,0 +1,174 @@
+#!/bin/sh
+# EX530v fork: apply a carrier IPTV profile as a switch-level VLAN bridge.
+#
+# Turkish ISPs carry IPTV as a second VLAN tagged on the same fibre as the
+# internet and expect it untagged on one LAN socket. This is a layer-2
+# pass-through, so it belongs in the MT7530 switch, not in the router's
+# forwarding path. The IPTV VLAN deliberately has no host (CPU) membership,
+# which is what keeps the stream out of Linux entirely.
+#
+# Usage:
+#   iptv-apply tivibu  [lan1|lan2|lan3]   # Türk Telekom Tivibu, VLAN 55
+#   iptv-apply tvplus  [lan1|lan2|lan3]   # Turkcell Superonline TV+, VLAN 103
+#   iptv-apply off                        # back to three plain LAN ports
+#   iptv-apply status
+#
+# Default port is lan3. The chosen port stops being a normal LAN port.
+#
+# Requirements: the carrier's IPTV VLAN must actually reach this device on the
+# WAN side. If your ONT already hands IPTV untagged on its own port you do not
+# need this at all.
+#
+# See docs/IPTV.md for the underlying config and the caveats. This has not been
+# verified against a real set-top box.
+
+set -e
+
+usage() {
+	cat <<'EOF'
+Usage: iptv-apply <tivibu|tvplus|off|status> [lan1|lan2|lan3]
+
+  tivibu   Türk Telekom Tivibu   IPTV VLAN 55
+  tvplus   Turkcell Superonline  IPTV VLAN 103
+  off      remove the IPTV bridge, LAN ports go back to VLAN 1
+  status   show what is configured and what the switch has
+
+Default IPTV socket is lan3.
+EOF
+}
+
+profile_vid() {
+	case "$1" in
+	tivibu) echo 55 ;;
+	tvplus) echo 103 ;;
+	*) return 1 ;;
+	esac
+}
+
+# Update the existing br-lan device if there is one, else create it.
+sync_br_lan_device() {
+	local sect
+	sect=$(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.name='br-lan'$/\1/p" | head -1)
+
+	if [ -n "$sect" ]; then
+		uci -q delete "network.$sect.ports"
+	else
+		uci set network.br_lan='device'
+		uci set network.br_lan.name='br-lan'
+		uci set network.br_lan.type='bridge'
+		sect=br_lan
+	fi
+
+	local p
+	for p in lan1 lan2 lan3 wan; do
+		uci add_list "network.$sect.ports=$p"
+	done
+}
+
+# Drop every bridge-vlan section we own, then write the requested set.
+write_vlans() {
+	local vid="$1" port="$2"
+
+	while uci -q delete network.@bridge-vlan[-1]; do :; done
+
+	sync_br_lan_device
+
+	# VLAN 1: the plain LAN ports (the IPTV socket is excluded when in use).
+	local v1="lan1:u* lan2:u* lan3:u*"
+	if [ -n "$port" ]; then
+		case "$port" in
+		lan1) v1="lan2:u* lan3:u*" ;;
+		lan2) v1="lan1:u* lan3:u*" ;;
+		lan3) v1="lan1:u* lan2:u*" ;;
+		esac
+	fi
+
+	uci add network bridge-vlan >/dev/null
+	uci set network.@bridge-vlan[-1].device='br-lan'
+	uci set network.@bridge-vlan[-1].vlan='1'
+	local p
+	for p in $v1; do
+		uci add_list network.@bridge-vlan[-1].ports="$p"
+	done
+
+	# VLAN 100: internet, on the wan port.
+	uci add network bridge-vlan >/dev/null
+	uci set network.@bridge-vlan[-1].device='br-lan'
+	uci set network.@bridge-vlan[-1].vlan='100'
+	uci add_list network.@bridge-vlan[-1].ports='wan:u*'
+
+	# IPTV VLAN: wan tagged, the chosen socket untagged and pvid.
+	# No host membership on purpose.
+	if [ -n "$vid" ]; then
+		uci add network bridge-vlan >/dev/null
+		uci set network.@bridge-vlan[-1].device='br-lan'
+		uci set network.@bridge-vlan[-1].vlan="$vid"
+		uci add_list network.@bridge-vlan[-1].ports='wan:t'
+		uci add_list network.@bridge-vlan[-1].ports="${port}:u*"
+	fi
+
+	# Interfaces move onto the VLAN devices. wan6 must follow wan, otherwise it
+	# keeps pointing at a netdev that no longer exists.
+	uci set network.lan.device='br-lan.1'
+	uci set network.wan.device='br-lan.100'
+	uci -q get network.wan6 >/dev/null 2>&1 && uci set network.wan6.device='br-lan.100'
+
+	uci commit network
+}
+
+status() {
+	echo "== config =="
+	uci show network 2>/dev/null | grep -E 'bridge-vlan|\.device=|\.name=' || true
+	echo
+	echo "== profile =="
+	uci show iptv 2>/dev/null || echo "(no profile saved)"
+	echo
+	echo "== switch =="
+	if command -v bridge >/dev/null 2>&1; then
+		bridge -c vlan show 2>/dev/null || echo "(bridge: no data)"
+	else
+		echo "(bridge tool missing: install ip-bridge)"
+	fi
+}
+
+[ $# -ge 1 ] || { usage; exit 1; }
+
+case "$1" in
+off)
+	write_vlans "" ""
+	uci -q delete iptv.main 2>/dev/null || true
+	uci set iptv.main='iptv'
+	uci set iptv.main.profile='off'
+	uci commit iptv
+	/etc/init.d/network restart
+	echo "IPTV bridge removed, lan1-lan3 are plain LAN ports again."
+	;;
+status)
+	status
+	;;
+tivibu|tvplus)
+	vid=$(profile_vid "$1")
+	port="${2:-lan3}"
+	case "$port" in
+	lan1|lan2|lan3) ;;
+	*) echo "unknown port: $port (use lan1, lan2 or lan3)" >&2; exit 1 ;;
+	esac
+	write_vlans "$vid" "$port"
+	uci -q delete iptv.main 2>/dev/null || true
+	uci set iptv.main='iptv'
+	uci set iptv.main.profile="$1"
+	uci set iptv.main.vid="$vid"
+	uci set iptv.main.port="$port"
+	uci commit iptv
+	/etc/init.d/network restart
+	echo "IPTV profile '$1' applied: VLAN $vid -> $port (untagged)."
+	echo "$port is no longer a normal LAN port."
+	;;
+-h|--help|help)
+	usage
+	;;
+*)
+	usage
+	exit 1
+	;;
+esac

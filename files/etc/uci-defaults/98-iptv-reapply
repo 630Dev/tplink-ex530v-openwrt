@@ -1,0 +1,24 @@
+#!/bin/sh
+# EX530v fork: re-apply a saved carrier IPTV profile after a config reset.
+#
+# iptv-apply rewrites /etc/config/network itself, so the VLAN bridge normally
+# survives a sysupgrade that keeps configuration. This hook covers the case
+# where the network config was reset but /etc/config/iptv was kept.
+#
+# Deliberately does nothing when no profile was ever chosen.
+
+[ -f /etc/config/iptv ] || exit 0
+[ -x /usr/sbin/iptv-apply ] || exit 0
+
+profile=$(uci -q get iptv.main.profile)
+port=$(uci -q get iptv.main.port)
+
+case "$profile" in
+tivibu|tvplus)
+	# Already applied? Then leave the config alone.
+	[ "$(uci -q get network.lan.device)" = "br-lan.1" ] && exit 0
+	/usr/sbin/iptv-apply "$profile" "${port:-lan3}" >/dev/null 2>&1
+	;;
+esac
+
+exit 0

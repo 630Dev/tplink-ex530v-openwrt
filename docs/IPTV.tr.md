@@ -49,7 +49,25 @@ doğrulayın.
 ONT/modem internet tarafını zaten yapıyorsa, WAN'ınız etiketisiz DHCP olabilir
 ve yalnızca IPTV VLAN'i etiketli gelir.
 
-## Tarif
+## Kolay yol: `iptv-apply`
+
+İmajda config'i sizin yerinize yazan küçük bir yardımcı var:
+
+```sh
+iptv-apply tivibu lan3     # Türk Telekom Tivibu, VLAN 55, lan3 üzerinde
+iptv-apply tvplus lan3     # Turkcell Superonline TV+, VLAN 103, lan3 üzerinde
+iptv-apply off             # üç LAN portu da normale döner
+iptv-apply status          # yapılandırma ve switch'in gerçek durumu
+```
+
+`/etc/config/network` dosyasını yeniden yazıyor, seçimi `/etc/config/iptv`
+içinde saklıyor ve ağı yeniden başlatıyor. Port vermezseniz varsayılan IPTV
+soketi `lan3`.
+
+Bu sayfanın geri kalanı neyi değiştirdiğini, nasıl doğrulanacağını ve nerede
+ters gidebileceğini anlatıyor — güvenmeden önce bir kez okumaya değer.
+
+## Tarif (`iptv-apply` ne yazıyor)
 
 Switch açısından hedef:
 

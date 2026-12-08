@@ -1,0 +1,20 @@
+#!/bin/sh
+# EX530v fork: carrier IPTV profile
+#
+# Written by `iptv-apply`. Two profiles are known, both delivering IPTV as a
+# second VLAN tagged on the same fibre as the internet:
+#
+#   tivibu   Türk Telekom Tivibu   VLAN 55
+#   tvplus   Turkcell Superonline  VLAN 103
+#
+# Apply with:
+#   iptv-apply tivibu lan3
+#   iptv-apply tvplus lan3
+#   iptv-apply off
+#
+# Nothing is enabled by default: profile 'none' means all three LAN ports are
+# ordinary LAN ports. See docs/IPTV.md for the underlying bridge-vlan config,
+# how to verify it, and the caveats.
+
+config iptv 'main'
+	option profile 'none'

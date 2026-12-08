@@ -49,7 +49,24 @@ These come from the ISPs, not from us. Confirm yours before trusting them.
 If your ONT/modem already does the internet side, your WAN may simply be
 untagged DHCP and only the IPTV VLAN is tagged.
 
-## The recipe
+## The easy way: `iptv-apply`
+
+The image ships a small helper that writes the config below for you:
+
+```sh
+iptv-apply tivibu lan3     # Türk Telekom Tivibu, VLAN 55, on lan3
+iptv-apply tvplus lan3     # Turkcell Superonline TV+, VLAN 103, on lan3
+iptv-apply off             # back to three plain LAN ports
+iptv-apply status          # what is configured, and what the switch has
+```
+
+It rewrites `/etc/config/network`, saves the choice in `/etc/config/iptv`, and
+restarts networking. `lan3` is the default IPTV socket if you omit the port.
+
+The rest of this page explains what it actually changes, how to verify it, and
+what can go wrong — worth reading once before you trust it.
+
+## The recipe (what `iptv-apply` writes)
 
 Goal, in switch terms:
 
