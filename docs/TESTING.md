@@ -1,62 +1,64 @@
-# Gerçek donanımda ölçümler
+**English** · [Türkçe](TESTING.tr.md)
 
-EX530v v1, kernel 6.18.55. Hepsinde `iperf3`, 5 paralel stream (`-P 5`),
-30 saniyelik testler.
+# Measurements on real hardware
+
+EX530v v1, kernel 6.18.55. All runs use `iperf3`, 5 parallel streams (`-P 5`),
+30-second tests.
 
 ---
 
-## Kablolu
+## Wired
 
-| Test | Sonuç |
+| Test | Result |
 |---|---|
-| Kablolu ↔ kablolu (bridge) | **~900 Mbps** |
+| Wired ↔ wired (bridge) | **~900 Mbps** |
 
-Datapath'ın referansı bu. Wi-Fi hızlarından hangisi olursa olsun, kablolu hat
-gigabit ve sorunsuz.
+This is the datapath reference. Whatever the Wi-Fi numbers are, the wired link is
+gigabit and clean.
 
 ---
 
-## Wi-Fi upload (istemci → AP)
+## Wi-Fi upload (client → AP)
 
-Yol: `iPhone → Wi-Fi → NPU → PPE → AP`
+Path: `iPhone → Wi-Fi → NPU → PPE → AP`
 
-| Cihaz | Sonuç | Retransmit |
+| Device | Result | Retransmits |
 |---|---|---|
 | iPhone 13 | **508 Mbps** | **0** |
 | iPhone 15 | 478 Mbps | 1015 |
 
-Sıfır retransmitli 508 Mbps, hattın temiz olduğu anlamına geliyor. 1015
-retransmitli olan iPhone 15'ti — aynı noktada, aynı bantta. Yani o fark cihazdan
-geliyordu, AP'den değil.
+508 Mbps with zero retransmits means the link was clean. The 1015-retransmit run
+was the iPhone 15 — same spot, same band. So that difference came from the
+device, not the AP.
 
-Portun README'sindeki Wi-Fi upload beklentisi **~58 MB/s (464 Mbps)** ve CPU
-**~%6**. Ölçtüğümüz: **59.8 MB/s, CPU %5–7**. Yani spec'in tam üstünde.
+The port README's Wi-Fi upload expectation is **~58 MB/s (464 Mbps)** and CPU
+**~6 %**. We measured **59.8 MB/s, CPU 5–7 %** — just above spec.
 
 ---
 
-## Wi-Fi download (AP → istemci)
+## Wi-Fi download (AP → client)
 
-Portun README'sindeki Wi-Fi download beklentisi, **PPE → WDMA → WED** yolu
-üzerinden **~92–106 MB/s (736–848 Mbps)**, CPU %6–12.
+The port README's Wi-Fi download expectation, over the **PPE → WDMA → WED** path,
+is **~92–106 MB/s (736–848 Mbps)** at CPU 6–12 %.
 
-Bu yol ancak cihaz **router mode**'dayken devreye giriyor.
+That path only engages when the device is in **router mode**.
 
-| Mod | Sonuç |
+| Mode | Result |
 |---|---|
-| **Router mode** (NAT + DHCP, alt subnet) | **~850 Mbps** |
+| **Router mode** (NAT + DHCP, own subnet) | **~850 Mbps** |
 | Dumb AP, bridge mode | ~500 Mbps |
 
-Router mode'daki ~850 Mbps, spec aralığının (736–848) tam üst ucunda ve ana
-router'ın aynı telefonla verdiği ~750 Mbps'nin üzerinde. İki cihaz da EX530v,
-yani fark donanım değil, **mod**.
+The ~850 Mbps in router mode is at the very top of the spec range (736–848) and
+above the ~750 Mbps the main router delivers with the same phone. Both devices
+are EX530v, so the difference is not hardware, it is the **mode**.
 
 ---
 
-## Neden bridge mode ~500'de kalıyor
+## Why bridge mode stays at ~500
 
-Bunu net söylemek gerek: bu bir arıza değil, tasarım sonucu.
+Worth stating plainly: this is not a fault, it is by design.
 
-bridger'ın `flow.c` dosyasındaki koşul:
+The condition in bridger's `flow.c`:
 
 ```c
 if (!fdb_in->dev->br && !fdb_out->dev->br)
@@ -65,10 +67,10 @@ else
         bridger_nl_flow_offload_del(flow);
 ```
 
-Dumb AP'de her uç bir bridge üyesi olduğu için kod hep `else` dalına giriyor.
-Yani bridger bridged trafik için **bilinçli olarak** tc-flower kuralı üretmiyor
-— o yol sadece *routed* trafik için. Bunun yerine yazılımsal eBPF redirect
-kullanıyor:
+In a dumb AP every endpoint is a bridge member, so the code always takes the
+`else` branch. bridger **deliberately** produces no tc-flower rule for bridged
+traffic — that path is for *routed* traffic only. Instead it uses a software eBPF
+redirect:
 
 ```
 lan1      ingress_bpf=1  egress_bpf=0
@@ -79,37 +81,38 @@ phy0-ap0  ingress_bpf=1  egress_bpf=0
 phy1-ap0  ingress_bpf=1  egress_bpf=0
 ```
 
-`bridger_input:[15] direct-action jited`, `cls_bpf` refcount 7. Çalışıyor, ama
-yazılım olarak. Bu SoC'de yazılım köprüsü ~500 Mbps'de tavan yapıyor.
+`bridger_input:[15] direct-action jited`, `cls_bpf` refcount 7. It works, but in
+software. On this SoC a software bridge tops out around 500 Mbps.
 
-WED hardware path'ini bridged trafikte kullanmanın yolu yok, kısa bir yama
-yazmadıkça. O yama da bakım yükü demek.
+There is no way to use the WED hardware path for bridged traffic without writing
+a short patch — and that patch is a maintenance burden.
 
 ---
 
-## NPU hakkında yanlış alarm
+## The NPU false alarm
 
-`/sys/kernel/debug/airoha_npu/status` şunu yazıyor:
+`/sys/kernel/debug/airoha_npu/status` says:
 
 ```
 firmware: unavailable
 ```
 
-Bu **NPU'nun çalışmadığı anlamına gelmiyor**. EN7523 firmware'i
-`GET_NPU_VERSION` komutunu implement etmiyor:
+That does **not** mean the NPU is not running. The EN7523 firmware does not
+implement `GET_NPU_VERSION`:
 
 ```c
 .wlan_func_get = {
         ...
-        [WLAN_FUNC_GET_WAIT_NPU_VERSION] = WLAN_FUNC_GET_WAIT_MAX,  /* yok */
+        [WLAN_FUNC_GET_WAIT_NPU_VERSION] = WLAN_FUNC_GET_WAIT_MAX,  /* absent */
 }
 ```
 
-Status dosyası `fw_version_valid` false olduğunda bu yazıyı basıyor, o da bu
-SoC'de her zaman false. Yani dosya "sürüm bilinmiyor" diyor, "firmware yok"
-demiyor.
+The status file prints that string when `fw_version_valid` is false, and on this
+SoC it is always false. So the file is saying "version unknown", not "no
+firmware".
 
-Doğru kaynak NPU'nun kendi UART çıktısı (aynı konsola karışıyor):
+The authoritative source is the NPU's own UART output (it interleaves with the
+console):
 
 ```
 [  NPU CORE 0] NPU Version: OpenNPU v8.0.0_KITE_7d2e33b77951...
@@ -123,70 +126,70 @@ Doğru kaynak NPU'nun kendi UART çıktısı (aynı konsola karışıyor):
 [  NPU CORE 0] runner band=1 enable=1 mask=3
 ```
 
-Firmware yüklendi, dört çekirdek de boot etti, self-test'ler geçti, hardware NAT
-istendi, iki radyo bandı da register oldu. NPU çalışıyor.
+Firmware loaded, all four cores booted, self-tests passed, hardware NAT
+requested, both radio bands registered. The NPU is running.
 
-518 Mbps'de iki çekirdeğin %5–7'de kalması da bunu doğruluyor — eğer yazılım
-forward etseydi bir çekirdek %100'de olurdu.
+Two cores sitting at 5–7 % while pushing 518 Mbps confirms it too — if software
+were forwarding, one core would be at 100 %.
 
-### `CONFIG_EXTRA_FIRMWARE` denemesi
+### The `CONFIG_EXTRA_FIRMWARE` experiment
 
-Bir ara bu yazıyı "düzeltmek" için NPU firmware'ini `vmlinux` içine gömdük
-(`CONFIG_EXTRA_FIRMWARE` + `target/linux/airoha/files/firmware/airoha/`).
-Doğruladık: iki binary de tam olarak vmlinux içindeydi. Ama hiçbir şey
-değişmedi, çünkü sorun yoktu. Bu yüzden bu fork'ta **yok**.
+At one point we embedded the NPU firmware into `vmlinux` to "fix" that string
+(`CONFIG_EXTRA_FIRMWARE` + `target/linux/airoha/files/firmware/airoha/`). We
+verified both binaries were exactly inside vmlinux. Nothing changed, because
+nothing was wrong. That is why it is **not** in this fork.
 
 ---
 
-## Göz ardı edilebilir uyarılar
+## Warnings you can ignore
 
-Bunlar normal, peşine düşmeyin:
+These are normal; do not chase them:
 
 ```
 airoha_wed1: error status=00080000
 ```
 
-`MTK_WED_EXT_INT_STATUS_RX_DRV_INIT_WDMA_EN` (bit 19). mt7915 attach olurken,
-henüz flow yokken bir kere düşüyor. Init event'i.
+`MTK_WED_EXT_INT_STATUS_RX_DRV_INIT_WDMA_EN` (bit 19). It fires once while
+mt7915 attaches, before any flow exists. An init event.
 
 ```
 EN7523 PPE0 SRAM size mismatch: wrote 7, read 6, TB_CFG=e670fffc
 Configuring PPE 0: SRAM entries 7, DRAM entries 4, stats entries -95
 ```
 
-Bu satırlar **`NPU not attached`** durumunda, yani NPU dışındaki fallback
-yolunda basılıyor. Negatif `stats entries` açıkça saçma bir okuma. Kozmetik;
-ölçülen throughput'u etkilemiyor.
+These lines are printed in the **`NPU not attached`** state, i.e. on the fallback
+path outside the NPU. A negative `stats entries` is obviously a nonsense read.
+Cosmetic; it does not affect measured throughput.
 
 ```
 eeprom load fail, use default bin
 Invalid MAC address, using random address ...
 ```
 
-Kalibrasyon `misc` partition'ından okunamadığında düşüyor. Bu cihazda MAC ve
-kalibrasyon doğru okunuyor; görürseniz `misc` erişimini kontrol edin.
+Printed when calibration cannot be read from the `misc` partition. On this device
+MAC and calibration read correctly; if you see it, check access to `misc`.
 
 ---
 
-## Wi-Fi hızının tavanını ne belirliyor
+## What caps the Wi-Fi speed
 
-Ölçtüğümüz koşullarda:
+Under the conditions we measured:
 
 ```
 channel 36 (5180 MHz), width: 80/160 MHz
 signal: -75 dBm
 tx bitrate: 720.6 Mbit/s  HE-MCS 7, NSS 2
 expected throughput: 609 Mbps
-delivered: 519 Mbps  (PHY'nin %72'si)
+delivered: 519 Mbps  (72 % of PHY)
 ```
 
-TCP over Wi-Fi'de PHY'nin %70–75'i normaldir: 802.11 framing ve ACK'ler ~%15,
-TCP overhead ~%30 alıyor.
+On TCP over Wi-Fi, 70–75 % of PHY is normal: 802.11 framing and ACKs take ~15 %,
+TCP overhead ~30 %.
 
-- **iPhone'lar 5 GHz'de 2×2 80 MHz.** AP 160 MHz sunsa da istemci 80'de
-  kalıyor. Bu yüzden 160 MHz kanalı denemek iPhone'larla bir şey değiştirmiyor.
-- `-75 dBm` bu AP için normal (2×2, dahili anten). Daha iyi bir sinyal daha
-  yüksek MCS getirir.
-- `TR/ETSI` regülasyonunda 5150–5250 sadece 80 MHz. 160 MHz için gerçekten
-  uygun tek blok `5470–5725`. `channel 36` + `HE160` yarı-DFS bir kanala denk
-  geliyor ve istemciler zaten 80'e düşüyor — `HE80` daha temiz.
+- **iPhones are 2×2 80 MHz on 5 GHz.** Even if the AP offers 160 MHz, the client
+  stays at 80. So trying a 160 MHz channel changes nothing with iPhones.
+- `-75 dBm` is normal for this AP (2×2, internal antennas). A better signal
+  brings a higher MCS.
+- Under `TR/ETSI` regulation, 5150–5250 is only 80 MHz wide. The only block that
+  really supports 160 MHz is `5470–5725`. `channel 36` + `HE160` lands on a
+  half-DFS channel and clients fall back to 80 anyway — `HE80` is cleaner.

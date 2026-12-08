@@ -1,101 +1,104 @@
-# USB tethering (telefon internetini yansıtma)
+**English** · [Türkçe](USB-TETHERING.tr.md)
 
-Telefonu USB ile bağlayıp internetini router üzerinden dağıtma. Android ve
-iPhone ikisi de destekli.
+# USB tethering (share a phone's internet)
 
-## Nasıl çalışıyor
+Plug a phone in over USB and share its internet through the router. Both Android
+and iPhone are supported.
 
-Telefon USB'ye takıldığında kendini bir **USB Ethernet adaptörü** gibi gösterir
-ve kernel tarafında `usb0` adında bir ağ arayüzü belirir. Bu imajda `usb0`
-üzerinde DHCP client olan `usbwan` arayüzü tanımlı; cihaz görününce otomatik
-devreye giriyor.
+## How it works
 
-| Telefon | Sürücü | Kernel modülü |
+When a phone is plugged into USB it presents itself as a **USB Ethernet
+adapter**, and the kernel creates a network interface named `usb0`. This image
+defines a DHCP client interface called `usbwan` on `usb0`; it comes up
+automatically when the device appears.
+
+| Phone | Driver | Kernel module |
 |---|---|---|
 | Android (RNDIS) | rndis_host | `kmod-usb-net-rndis` |
-| Android (yeni, NCM) | cdc_ncm | `kmod-usb-net-cdc-ncm` |
+| Android (newer, NCM) | cdc_ncm | `kmod-usb-net-cdc-ncm` |
 | Android (CDC-ECM) | cdc_ether | `kmod-usb-net-cdc-ether` |
 | iPhone | ipheth | `kmod-usb-net-ipheth` |
 
-iPhone için ek olarak `usbmuxd` çalışıyor ve `libimobiledevice-utils` kurulu —
-telefonun bilgisayarı "güvenilir" sayması için gerekli.
+For iPhone, `usbmuxd` runs as well and `libimobiledevice-utils` is installed —
+needed for the phone to consider the computer "trusted".
 
-## Öncelik / failover
+## Priority / failover
 
-İki WAN'ın da bir default route'u olabilir; hangisinin kullanılacağını **metric**
-belirler. Küçük metric öncelikli.
+Both WANs can have a default route; **metric** decides which one is used. Smaller
+metric wins.
 
-| Arayüz | Metric | Ne zaman |
+| Interface | Metric | When |
 |---|---|---|
-| `usbwan` (usb0) | 10 | telefon takılıyken |
-| `wan` (kablolu) | 20 | telefon yokken |
+| `usbwan` (usb0) | 10 | phone plugged in |
+| `wan` (wired) | 20 | no phone |
 
-Telefon takılıyken internet ondan gider; çıkarınca kablolu WAN'a döner. İkisi de
-aynı firewall zone'unda (`wan`), yani NAT ve firewall kuralları ortak.
+While the phone is plugged in, internet goes through it; unplug and it falls back
+to the wired WAN. Both are in the same firewall zone (`wan`), so NAT and firewall
+rules are shared.
 
-## Kullanım
+## Usage
 
 **Android**
 
-1. Telefonda: Ayarlar → Ağ → Hotspot ve tethering → **USB tethering** aç
-2. Kabloyu router'a tak
-3. 10–20 saniye içinde `usb0` belirir, `usbwan` DHCP ile IP alır
+1. On the phone: Settings → Network → Hotspot & tethering → turn on **USB tethering**
+2. Plug the cable into the router
+3. Within 10–20 seconds `usb0` appears and `usbwan` gets an IP over DHCP
 
 **iPhone**
 
-1. Kabloyu tak
-2. Telefonda çıkan **"Bu Bilgisayara Güven"** uyarısını onayla
-3. Ayarlar → Kişisel Erişim Noktası → aç
-4. `usb0` belirir
+1. Plug the cable in
+2. Accept the **"Trust This Computer"** prompt on the phone
+3. Settings → Personal Hotspot → turn it on
+4. `usb0` appears
 
-Güven uyarısı çıkmazsa veya bağlantı kurulmazsa, router'da:
+If the trust prompt does not appear, or the link does not come up, on the router:
 
 ```sh
 idevicepair pair
 ```
 
-komutu telefonu eşleştirir. Sonra tekrar dene.
+pairs the phone. Then try again.
 
-## Kontrol
+## Checks
 
 ```sh
-# arayüz geldi mi
+# did the interface appear
 ip -br link show usb0
 
-# usbwan IP aldı mı
+# did usbwan get an IP
 ifstatus usbwan | grep -E 'up|address'
 
-# hangi default route aktif
+# which default route is active
 ip route show default
 
-# hangi WAN kullanılıyor
+# which WAN is in use
 ubus call network.interface.usbwan status | grep -E 'up|address'
 ```
 
-Beklenen: telefon takılıyken `default via <telefon-ip> dev usb0 metric 10`,
-çıkarınca `default via <modem-ip> dev ... metric 20`.
+Expected: with the phone plugged in, `default via <phone-ip> dev usb0 metric 10`;
+unplugged, `default via <modem-ip> dev ... metric 20`.
 
-## Sorun giderme
+## Troubleshooting
 
-| Belirti | Sebep | Çözüm |
+| Symptom | Cause | Fix |
 |---|---|---|
-| `usb0` hiç çıkmıyor | telefon USB modunu değiştirmedi | Android'de tethering'i kapat-aç; iPhone'da güveni onayla |
-| `usb0` var ama IP yok | telefon DHCP vermiyor | tethering gerçekten açık mı kontrol et |
-| `usb0` var, IP var, internet yok | firewall zone'a eklenmemiş | `uci show firewall.@zone` ile `wan` zone'unda `usbwan` var mı bak |
-| iPhone `usb0` çıkarmıyor | eşleşme yok | `idevicepair pair`, güven uyarısını onayla |
-| İnternet kablolu WAN'dan gidiyor | metric sırası yanlış | `uci get network.usbwan.metric` → 10, `uci get network.wan.metric` → 20 |
+| `usb0` never appears | phone did not switch USB mode | toggle tethering off/on on Android; accept trust on iPhone |
+| `usb0` exists but no IP | phone is not handing out DHCP | check that tethering is actually on |
+| `usb0` exists, has an IP, no internet | not in a firewall zone | check `uci show firewall.@zone` that `wan` includes `usbwan` |
+| iPhone does not create `usb0` | not paired | `idevicepair pair`, accept the trust prompt |
+| Internet still goes via the wired WAN | metric order wrong | `uci get network.usbwan.metric` → 10, `uci get network.wan.metric` → 20 |
 
-Loglar:
+Logs:
 
 ```sh
 logread | grep -iE 'usb-tethering|usb0|usbwan'
 logread | grep -i ipheth
 ```
 
-## Elle kurulum (mevcut cihazda, imajı yeniden kurmadan)
+## Manual setup (on an existing device, without reflashing)
 
-Bu özellik imaja gömülü, ama elinizdeki eski imajda yoksa ve yeniden kurmak
-istemiyorsanız aynı ayarlar elle yapılabilir:
+This feature is baked into the image, but if the image you have predates it and
+you do not want to reinstall, the same settings can be applied by hand:
 
 ```sh
 uci set network.usbwan=interface
@@ -107,6 +110,7 @@ uci add_list firewall.@zone[1].network=usbwan
 uci commit
 ```
 
-Not: bu yalnızca ayarları ekler. `kmod-usb-net-rndis`, `kmod-usb-net-ipheth` vb.
-kernel modülleri **imajda derli olmalı** — çalışırken `apk add` ile kurulamaz,
-çünkü kernel sürümüne birebir bağlılar ve bu target için paket deposu yok.
+Note: this only adds the settings. Kernel modules such as `kmod-usb-net-rndis`
+and `kmod-usb-net-ipheth` **must be compiled into the image** — they cannot be
+installed at runtime with `apk add`, because they are tied exactly to the kernel
+version and there is no package feed for this target.

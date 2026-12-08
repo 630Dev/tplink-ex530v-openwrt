@@ -1,3 +1,5 @@
+**English** · [Türkçe](u-boot.tr.md)
+
 # Vendor U-Boot on the EX530v
 
 Notes from disassembling the stock bootloader (EcoNet U-Boot 2014, `tcboot`, the LZMA

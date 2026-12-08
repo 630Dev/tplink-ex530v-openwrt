@@ -1,15 +1,16 @@
-# Ne değişti, neden
+**English** · [Türkçe](OUR-CHANGES.tr.md)
 
-Base: `sirherobrine23.com.br/airoha/openwrt`, commit `eca3d0b335` (2026-11-19,
+# What this fork changes, and why
+
+Base: `sirherobrine23.com.br/airoha/openwrt` at `eca3d0b335` (2026-11-19,
 kernel 6.18.55).
-Port: `laserbirdx/tplink-ex530v-openwrt`, aynen uygulandı.
+Port: `laserbirdx/tplink-ex530v-openwrt`, applied verbatim.
 
-Aşağıdaki her şey **ekleme**. Upstream dosyalarının içeriği yeniden
-yorumlanmadı.
+Everything below is **additive**. No upstream file content is reinterpreted.
 
 ---
 
-## 1. `bridger` pin'i
+## 1. `bridger` version pin
 
 `package/network/services/bridger/Makefile`:
 
@@ -22,28 +23,28 @@ yorumlanmadı.
 +PKG_MIRROR_HASH:=a87c8620ff83d8a1a96b2dba5ef248a3b0ea9c4ea5cac206c05b9c7232c37320
 ```
 
-Fork'taki tek tracked source değişikliği bu, ve asıl önemli olan da bu.
+This is the only tracked source change in the fork, and the one that matters.
 
-### Sorun neydi
+### What was broken
 
-Base ağaçtaki pin `de7e00a5` (2026-03-23). `nl.c` içinde hardware flow
-counter'ları şöyle okunuyordu:
+The pinned commit in the base tree is `de7e00a5` (2026-03-23). In `nl.c`,
+hardware flow counters were read like this:
 
 ```c
 msg = bridger_nl_flow_offload_msg(flow, flow->offload_ifindex, RTM_GETTFILTER);
 nl_send_auto_complete(cmd_sock, msg);
-nl_wait_for_ack(cmd_sock);          /* <- 6.18'de ENOENT */
+nl_wait_for_ack(cmd_sock);          /* <- returns ENOENT on 6.18 */
 ```
 
-`NLM_F_DUMP` olmadan handle ile yapılan `GETTFILTER`, bu kernelde `ENOENT`
-dönüyor. Donanımda gözlediğimiz sonuçlar:
+A by-handle `GETTFILTER` with no `NLM_F_DUMP` answers `ENOENT` on this kernel.
+Consequences, all observed on hardware:
 
-- `cur_packets` hep `0` kaldı
-- her flow boşta görünüp 30 güncelleme sonrası silindi
-- bir sonraki pakette yeniden kuruldu, sonsuza kadar
-- hardware offload girdileri hiç kalıcı olmadı
+- `cur_packets` stayed `0`
+- every flow looked idle and was deleted after 30 update ticks
+- flows were re-created on the next packet, forever
+- hardware offload entries never survived
 
-`bridger -d` çıktısındaki imza şuydu:
+Observed log signature (`bridger -d`):
 
 ```
 bridge_nl_error_cb(916) Netlink error(-2): Filter with specified priority/protocol not found
@@ -51,54 +52,51 @@ flow_debug_msg(37) Update flow ... cur_packets=0 avg_packets=0 idle=0
 flow_debug_msg(37) Update flow ... cur_packets=0 avg_packets=0 idle=1
 ```
 
-### Düzeltme
+### The fix
 
-`2a2d1261`, handle ile okumayı dump'a çeviriyor ve stat'ları doğru ayrıştırıyor:
+`2a2d1261` replaces the by-handle read with a dump and parses stats properly:
 
 ```c
 msg = nlmsg_alloc_simple(RTM_GETTFILTER, NLM_F_REQUEST | NLM_F_DUMP);
 ```
 
-`TCA_ACT_STATS` / `TCA_STATS_PKT64` alanları `bridger_nl_cmd_cb()` içinde
-okunuyor.
+with `TCA_ACT_STATS` / `TCA_STATS_PKT64` parsed in `bridger_nl_cmd_cb()`.
 
-### Neden bu commit
+### Why this specific commit
 
-Upstream OpenWrt da aynı paket için bu sürümü pinliyor; yani bu paket düzeni,
-libbpf 1.7 ve bu `kmod-sched-*` paketleriyle derlendiği bilinen bir sürüm. Daha
-yeni commit'ler var (`mat_status` ekleyenler), ama bridge acceleration için
-gerekmiyorlar ve test edilmiş konfigürasyondan uzaklaştırıyorlar.
+It is the version upstream OpenWrt pins for the same package, so it is known to
+build against this package layout, libbpf 1.7 and these `kmod-sched-*`. Newer
+commits exist (e.g. adding `mat_status`) but are not needed for bridge
+acceleration and would move further from the tested configuration.
 
-### Doğru binary'nin girdiğini doğrulama
+### How to confirm the correct binary shipped
 
-Manifest'e tek başına güvenmeyin, rootfs'i çıkarıp bakın:
+Do not trust the manifest alone — check the extracted rootfs:
 
 ```sh
-strings usr/sbin/bridger | grep -c nl_geterror        # yeni build'de >= 1
+strings usr/sbin/bridger | grep -c nl_geterror        # >= 1 on the new build
 ```
 
-`nl_geterror` sadece yeni kaynakta var.
+`nl_geterror` exists only in the newer source.
 
 ---
 
-## 2. Alt ağlar arası mDNS
+## 2. mDNS reflector across subnets
 
-### Neden
+### Why
 
-**Dumb AP** modunda istemciler ana router'ın subnet'ini paylaşıyor, mDNS
-kendiliğinden çalışıyor.
+In **dumb AP** mode clients share the main router's subnet and mDNS just works.
 
-**Router** modunda — WED hardware path'i ve ~850 Mbps'yi açan mod — AP kablosuz
-istemcileri kendi subnet'ine alıyor (`192.168.1.0/24` arkasında
-`192.168.2.0/24`). Multicast o sınırı geçmiyor, dolayısıyla kablosuz
-istemcilerden şunlar çalışmıyor:
+In **router** mode — which is what unlocks the WED hardware path and ~850 Mbps —
+the AP puts wireless clients on its own subnet. Multicast does not cross that
+boundary, so these stop working from wireless clients:
 
 - AirPrint
 - AirPlay / Chromecast
 - HomeKit
-- genel olarak `_ipp._tcp`, `_raop._tcp`, `_googlecast._tcp`, `_hap._tcp`
+- `_ipp._tcp`, `_raop._tcp`, `_googlecast._tcp`, `_hap._tcp`, generally
 
-### Ne eklendi
+### What was added
 
 `files/etc/avahi/avahi-daemon.conf`:
 
@@ -132,91 +130,115 @@ reflect-ipv6=no
 exit 0
 ```
 
-Paketler: `avahi-dbus-daemon`, `avahi-utils`, `avahi-daemon-service-http`,
+Packages: `avahi-dbus-daemon`, `avahi-utils`, `avahi-daemon-service-http`,
 `avahi-daemon-service-ssh`, `umdns`, `dbus`, `libdbus`.
 
-`umdns` OpenWrt'nin kendi hafif mDNS responder'ı; yedek olarak ve `_ssh._tcp`
-yayını için duruyor. Reflector'lık yapan `avahi`.
+`umdns` is OpenWrt's own lightweight mDNS responder; it is included as a fallback
+and for `_ssh._tcp` publishing. `avahi` is the one doing the reflecting.
 
-### Notlar
+### Notes
 
-- IPv6 reflection bilinçli kapalı. `use-ipv6=yes` / `reflect-ipv6=yes`
-  ikilisini ancak IPv4 yolu doğrulandıktan sonra açın, yoksa hata ayıklaması
-  zorlaşıyor.
-- Reflector iki tarafta da multicast görmek zorunda. Router mode'da discovery
-  hâlâ çalışmıyorsa olağan sebep, **üstteki** router'ın AP'nin WAN'ının takılı
-  olduğu portta multicast'i filtrelemesi.
+- IPv6 reflection is intentionally off. Enable `use-ipv6=yes` and
+  `reflect-ipv6=yes` only after the IPv4 path is confirmed, otherwise failures
+  are harder to attribute.
+- The reflector needs multicast to reach both sides. If discovery still fails in
+  router mode, the usual cause is the **upstream** router filtering multicast on
+  the port the AP's WAN is plugged into.
 
-### Doğrulama
+### Verification
 
 ```sh
-# AP üzerinde
+# on the AP
 avahi-browse -art | head -40
 logread | grep -i avahi
 ```
 
-Sonra kablosuz bir cihazdan kablolu Apple TV'ye AirPlay deneyin.
+Then attempt AirPlay from a wireless device to a wired Apple TV.
 
 ---
 
-## 3. Teşhis ve tooling paketleri
+## 3. Diagnostics and tooling packages
 
-Hepsi imajın içinde, böylece router mode'daki bir cihazı feed olmadan debug
-edebiliyorsunuz.
+All baked into the image so a router-mode build is debuggable without a working
+package feed.
 
-| Grup | Paketler |
+| Group | Packages |
 |---|---|
-| Ağ teşhisi | `tcpdump`, `ethtool`, `mtr-nojson`, `bind-dig`, `arp-scan` |
-| Süreç/sistem | `htop`, `ncdu`, `usbutils`, `pciutils` |
+| Network diagnostics | `tcpdump`, `ethtool`, `mtr-nojson`, `bind-dig`, `arp-scan` |
+| Process/system | `htop`, `ncdu`, `usbutils`, `pciutils` |
 | Shell | `nano`, `screen`, `tmux`, `curl`, `wget-ssl` |
 | Traffic control | `tc-full`, `ip-full` |
 | Storage | `block-mount`, `e2fsprogs`, `dosfstools`, `f2fs-tools` |
 | DNS/DHCP | `dnsmasq-full` |
 | SSH | `openssh-sftp-server` |
 | LuCI | `luci-app-commands`, `luci-app-ttyd` |
-| Derin debug | `bridger`, `iperf3` (+ bridger'ın dependency'lerinden 4 `kmod-sched-*`) |
+| Deep debug | `bridger`, `iperf3` (+ 4 `kmod-sched-*` from bridger's deps) |
 
-`tc-full` özellikle önemli: `tc filter show dev X ingress`, bridger'ın BPF
-programlarını gerçekten takıp takmadığını ve flower kurallarının hardware'de
-olup olmadığını görmenin yolu. `tc` olmayan bir build, bridge yolu bozukmuş gibi
-gösteriyor — değil.
+`tc-full` matters specifically: `tc filter show dev X ingress` is how you verify
+bridger actually attached its BPF programs and whether flower rules are in
+hardware. A build without `tc` makes the bridge path look broken when it is not.
 
-`ip-full` tam `ip`'yi `-s -s` link istatistikleriyle veriyor.
+`ip-full` provides the full `ip` with `-s -s` link statistics.
 
-### Maliyet
+### Cost
 
-İmaj ~9.6 MB'tan ~17 MB sysupgrade'e çıkıyor. 512 MB flash'lı bir cihaz için
-sorun değil.
-
----
-
-## 4. Build dokümanı
-
-Bkz. [`BUILD.md`](BUILD.md). Üç ortam sorunu için yazıldı, çünkü her biri
-nedeninden başka bir yere işaret eden hata üretiyor:
-
-1. root olarak `make` → `tools/tar`, `you should not run configure as root`
-2. git **worktree** → `apk`, `base-files`'ı `package version is invalid` diye reddediyor
-3. Ubuntu 24.04'ün gömülü fakeroot'u → her paralellikte
-   `libfakeroot: connect: Connection refused`
-
-Özellikle 2 ve 3 source bug'ı gibi görünüyor, değil.
+Image grows from ~9.6 MB to ~18 MB sysupgrade. Acceptable for a device with
+512 MB flash.
 
 ---
 
-## Bilinçli dokunulmayanlar
+## 4. USB tethering
 
-- `target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts` — upstream, bayt bayt aynı
-- `openwrt/airoha-ex530v.diff` — aynen uygulandı, 9 kernel patch'inin hepsi +
-  mt76 0302 + mac80211 423
-- `target/linux/airoha/en7523/config-6.18` — sadece upstream patch içeriği; bu
-  fork **hiçbir** `CONFIG_EXTRA_FIRMWARE` eklemiyor (aşağıya bak)
-- Diğer tüm `files/` girdileri
+A phone plugged into the USB port becomes the WAN.
 
-### `CONFIG_EXTRA_FIRMWARE` denemesi hakkında
+| Phone | Kernel module |
+|---|---|
+| Android (RNDIS) | `kmod-usb-net-rndis` |
+| Android (NCM) | `kmod-usb-net-cdc-ncm` |
+| Android (ECM) | `kmod-usb-net-cdc-ether` |
+| iPhone | `kmod-usb-net-ipheth` |
 
-Daha önce `firmware: unavailable` sorununu çözmek için NPU firmware'ini
-`CONFIG_EXTRA_FIRMWARE` ile `vmlinux` içine gömmeyi denedik. Bırakıldı, çünkü
-**o yazı yanlış alarmdı**: NPU firmware'i normal `/lib/firmware/airoha/`
-yolundan sorunsuz boot ediyor, sadece debugfs status dosyası EN7523'te sürüm
-bildiremiyor. `TESTING.md`'yi okumadan bunu geri eklemeyin.
+Plus `usbmuxd` and `libimobiledevice-utils` for the iPhone trust handshake.
+
+`files/etc/uci-defaults/96-usb-tethering` creates a DHCP client on `usb0`
+(`usbwan`, metric 10), lowers the wired WAN to metric 20 and adds `usbwan` to the
+`wan` firewall zone. `files/etc/hotplug.d/net/40-usb-tethering` calls `ifup` when
+`usb0` appears and `ifdown` when the cable is pulled.
+
+Details: [`USB-TETHERING.md`](USB-TETHERING.md).
+
+These are kernel modules, so they must be compiled into the image; they cannot be
+installed at runtime (the target has no package feed).
+
+---
+
+## 5. Build documentation
+
+See [`BUILD.md`](BUILD.md). Written because three environment problems each
+produce errors that point somewhere other than the cause:
+
+1. `make` as root → `tools/tar` fails with `you should not run configure as root`
+2. git **worktree** → `apk` rejects `base-files` with `package version is invalid`
+3. Ubuntu 24.04 bundled fakeroot → `libfakeroot: connect: Connection refused`
+   under any parallelism
+
+Problems 2 and 3 in particular look like source bugs and are not.
+
+---
+
+## What is deliberately unchanged
+
+- `target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts` — upstream, byte-identical
+- `openwrt/airoha-ex530v.diff` — applied verbatim, all 9 kernel patches + mt76 0302
+  + mac80211 423
+- `target/linux/airoha/en7523/config-6.18` — upstream patch content only; this
+  fork adds **no** `CONFIG_EXTRA_FIRMWARE` (see below)
+- All other `files/` entries
+
+### On `CONFIG_EXTRA_FIRMWARE` / embedding NPU firmware
+
+An earlier experiment embedded the NPU firmware into `vmlinux` via
+`CONFIG_EXTRA_FIRMWARE` to fix `firmware: unavailable`. It was abandoned because
+**the string was a false alarm**: the NPU firmware boots fine from the normal
+`/lib/firmware/airoha/` path, and the debugfs status file simply cannot report a
+version on EN7523. Do not re-add it without first reading `TESTING.md`.

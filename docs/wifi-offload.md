@@ -1,3 +1,5 @@
+**English** · [Türkçe](wifi-offload.tr.md)
+
 # Wi-Fi offload on the EX530v (EN7523 + MT7916)
 
 ## What the stock firmware does

@@ -1,0 +1,123 @@
+[English](CHANGELOG.md) · **Türkçe**
+
+# Changelog
+
+Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay repo ve
+`eca3d0b335` üzerine uygulanıyor.
+
+---
+
+## 2026-12-08
+
+### Değişti
+- Dokümanlar artık varsayılan olarak İngilizce. Her dokümanın `*.tr.md` ile
+  Türkçe eşi ve başında tek tıkla dil değiştirme bağlantısı var. Buna
+  `docs/u-boot.md` ve `docs/wifi-offload.md` de dahil.
+- UART bölümü artık stok kartta **header olmadığını** söylüyor: pad'lere 4 pinli
+  header lehimlenecek ya da pogo pin ile bastırılacak.
+
+### Düzeltildi
+- Release notlarında ve README'de "imaj varsayılanı LAN = 192.168.2.1" yazıyordu.
+  Yanlıştı: imaj `02_network`'ten gelen standart OpenWrt varsayılanıyla
+  **`192.168.1.1`** olarak açılıyor. `192.168.2.0/24` router mode'a geçerken
+  kullanıcının seçtiği subnet, imajda tanımlı değil.
+  - `README.tr.md` ve iki release notu sadeleştirildi: sadece "varsayılan adres
+    192.168.1.1, gerisini kendiniz ayarlarsınız" yazıyor
+  - `docs/ROUTER-MODE.tr.md`: tek satırlık not — `192.168.2.0/24` örnektir
+
+### Eklendi
+- **USB tethering**: telefonu USB ile bağlayınca internetini yansıtma
+  - Android: `kmod-usb-net-rndis`, `kmod-usb-net-cdc-ncm`,
+    `kmod-usb-net-cdc-ether`
+  - iPhone: `kmod-usb-net-ipheth` + `usbmuxd` + `libimobiledevice-utils`
+  - `files/etc/uci-defaults/96-usb-tethering`: `usb0` üzerinde DHCP client
+    (`usbwan`, metric 10), kablolu `wan` metric 20'ye düşürülür, firewall `wan`
+    zone'una eklenir
+  - `files/etc/hotplug.d/net/40-usb-tethering`: `usb0` gelince `ifup`,
+    çıkınca `ifdown`
+  - `docs/USB-TETHERING.tr.md`: kullanım, kontrol komutları, sorun giderme
+- `kmod-usb-acm`, `libimobiledevice`, `libusb-1.0`, `libusbmuxd` bağımlılıkları
+
+### Notlar
+- Bu modüller kernel sürümüne bağlı olduğu için imaja **derlenmeleri** gerekiyor;
+  çalışırken `apk add` ile kurulamıyor (bu target için paket deposu yok).
+- `usbmuxd` boot'ta `S94usbmuxd` ile otomatik başlıyor; iPhone'un bilgisayarı
+  güvenilir sayması buna bağlı.
+
+### Ölçümler (bu build)
+- Kablolu: ~900 Mbps
+- Wi-Fi upload: 519 Mbps, CPU %5–7 (spec: ~464 Mbps, %6)
+- Wi-Fi download, router mode: ~850–860 Mbps
+- Wi-Fi download, dumb AP: ~500 Mbps
+- NPU: OpenNPU v8.0.0_KITE, 4/4 core self-test ok
+
+---
+
+## 2026-12-06
+
+### Eklendi
+- mDNS reflector: `avahi-dbus-daemon`, `avahi-utils`,
+  `avahi-daemon-service-http`, `avahi-daemon-service-ssh`, `umdns`, `dbus`,
+  `libdbus`
+- `files/etc/avahi/avahi-daemon.conf` — reflector hazır, `allow-interfaces`
+  iki subnet'i de kapsıyor
+- `files/etc/uci-defaults/95-enable-avahi` — ilk boot'ta servisi aktive ediyor
+- Teşhis paketleri: `tcpdump`, `ethtool`, `htop`, `mtr-nojson`, `bind-dig`,
+  `arp-scan`, `usbutils`, `pciutils`, `ncdu`
+- Shell araçları: `nano`, `screen`, `tmux`, `curl`, `wget-ssl`
+- `tc-full`, `ip-full` — `tc filter show` feed olmadan çalışsın diye
+- Storage: `block-mount`, `e2fsprogs`, `dosfstools`, `f2fs-tools`
+- `dnsmasq-full`, `openssh-sftp-server`
+- `luci-app-commands`, `luci-app-ttyd`
+- `docs/ROUTER-MODE.tr.md` — iki mod karşılaştırması ve geçiş config'i
+
+### Değişti
+- `bridger`, `2026-09-18~2a2d1261` sürümüne pinlendi (önceki:
+  `2026-03-23~de7e00a5`). Eski sürüm kernel 6.18'de hardware flow counter'larını
+  okuyamıyordu; flow'lar her saniye silinip yeniden kuruluyordu.
+  Ayrıntı: `docs/OUR-CHANGES.tr.md`
+- Build dokümanı baştan yazıldı, üç ortam tuzağı eklendi
+- README yeniden yazıldı
+
+### Notlar
+- `CONFIG_EXTRA_FIRMWARE` ile NPU firmware'ini kernel'e gömme denemesi
+  bırakıldı. `firmware: unavailable` yanlış alarmdı; NPU firmware'i normal
+  yoldan sorunsuz boot ediyor. `docs/TESTING.tr.md`'ye bakın.
+
+### Ölçümler (bu build)
+- Kablolu: ~900 Mbps
+- Wi-Fi upload: 519 Mbps, CPU %5–7 (spec: ~464 Mbps, %6)
+- Wi-Fi download, router mode: ~850 Mbps
+- Wi-Fi download, dumb AP: ~500 Mbps
+- NPU: OpenNPU v8.0.0_KITE, 4/4 core self-test ok
+
+---
+
+## 2026-12-03
+
+### Eklendi
+- `bridger` ve `iperf3` ilk kez imaja eklendi
+- `docs/BUILD.tr.md` ilk hali
+
+### Notlar
+- Üç build ortamı sorunu bulundu ve dokümante edildi: root build,
+  git worktree, gömülü fakeroot. Hiçbiri source ile ilgili değildi.
+- İlk temiz build: `eca3d0b335`, kernel 6.18.55, `rc=0`.
+
+---
+
+## 2026-12-02
+
+### Eklendi
+- `bridger` ve dependency'leri (`kmod-sched-core`, `-act-vlan`, `-bpf`,
+  `-flower`, `libbpf`, `libnl-tiny`, `libudebug`)
+- `tc-bpf` (sadece doğrulama için, imaja girmedi)
+
+### Notlar
+- bridger'ın eski sürümünde hardware counter bug'ı tespit edildi:
+  `Netlink error(-2): Filter with specified priority/protocol not found`,
+  ardından `cur_packets=0` ve sürekli flow silme.
+- `bridger_input` BPF programının altı bridge portuna da takıldığı doğrulandı
+  (`cls_bpf` refcount 7).
+- Bridged trafik için tc-flower kuralı üretilmediği tespit edildi — `flow.c`
+  içindeki `!dev->br` koşulu yüzünden, tasarım gereği.

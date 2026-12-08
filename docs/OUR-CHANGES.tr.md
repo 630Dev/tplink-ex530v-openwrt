@@ -1,0 +1,224 @@
+[English](OUR-CHANGES.md) · **Türkçe**
+
+# Ne değişti, neden
+
+Base: `sirherobrine23.com.br/airoha/openwrt`, commit `eca3d0b335` (2026-11-19,
+kernel 6.18.55).
+Port: `laserbirdx/tplink-ex530v-openwrt`, aynen uygulandı.
+
+Aşağıdaki her şey **ekleme**. Upstream dosyalarının içeriği yeniden
+yorumlanmadı.
+
+---
+
+## 1. `bridger` pin'i
+
+`package/network/services/bridger/Makefile`:
+
+```diff
+-PKG_SOURCE_DATE:=2026-03-23
+-PKG_SOURCE_VERSION:=de7e00a5a673fdda38d3326b624c45facc6245d2
+-PKG_MIRROR_HASH:=480047262ad886699f8abd8b25a8c292b190648d0098d207c2d1e260d0e97ab2
++PKG_SOURCE_DATE:=2026-09-18
++PKG_SOURCE_VERSION:=2a2d1261d12e3054b9e3f9e134f51048bb1ba1ad
++PKG_MIRROR_HASH:=a87c8620ff83d8a1a96b2dba5ef248a3b0ea9c4ea5cac206c05b9c7232c37320
+```
+
+Fork'taki tek tracked source değişikliği bu, ve asıl önemli olan da bu.
+
+### Sorun neydi
+
+Base ağaçtaki pin `de7e00a5` (2026-03-23). `nl.c` içinde hardware flow
+counter'ları şöyle okunuyordu:
+
+```c
+msg = bridger_nl_flow_offload_msg(flow, flow->offload_ifindex, RTM_GETTFILTER);
+nl_send_auto_complete(cmd_sock, msg);
+nl_wait_for_ack(cmd_sock);          /* <- 6.18'de ENOENT */
+```
+
+`NLM_F_DUMP` olmadan handle ile yapılan `GETTFILTER`, bu kernelde `ENOENT`
+dönüyor. Donanımda gözlediğimiz sonuçlar:
+
+- `cur_packets` hep `0` kaldı
+- her flow boşta görünüp 30 güncelleme sonrası silindi
+- bir sonraki pakette yeniden kuruldu, sonsuza kadar
+- hardware offload girdileri hiç kalıcı olmadı
+
+`bridger -d` çıktısındaki imza şuydu:
+
+```
+bridge_nl_error_cb(916) Netlink error(-2): Filter with specified priority/protocol not found
+flow_debug_msg(37) Update flow ... cur_packets=0 avg_packets=0 idle=0
+flow_debug_msg(37) Update flow ... cur_packets=0 avg_packets=0 idle=1
+```
+
+### Düzeltme
+
+`2a2d1261`, handle ile okumayı dump'a çeviriyor ve stat'ları doğru ayrıştırıyor:
+
+```c
+msg = nlmsg_alloc_simple(RTM_GETTFILTER, NLM_F_REQUEST | NLM_F_DUMP);
+```
+
+`TCA_ACT_STATS` / `TCA_STATS_PKT64` alanları `bridger_nl_cmd_cb()` içinde
+okunuyor.
+
+### Neden bu commit
+
+Upstream OpenWrt da aynı paket için bu sürümü pinliyor; yani bu paket düzeni,
+libbpf 1.7 ve bu `kmod-sched-*` paketleriyle derlendiği bilinen bir sürüm. Daha
+yeni commit'ler var (`mat_status` ekleyenler), ama bridge acceleration için
+gerekmiyorlar ve test edilmiş konfigürasyondan uzaklaştırıyorlar.
+
+### Doğru binary'nin girdiğini doğrulama
+
+Manifest'e tek başına güvenmeyin, rootfs'i çıkarıp bakın:
+
+```sh
+strings usr/sbin/bridger | grep -c nl_geterror        # yeni build'de >= 1
+```
+
+`nl_geterror` sadece yeni kaynakta var.
+
+---
+
+## 2. Alt ağlar arası mDNS
+
+### Neden
+
+**Dumb AP** modunda istemciler ana router'ın subnet'ini paylaşıyor, mDNS
+kendiliğinden çalışıyor.
+
+**Router** modunda — WED hardware path'i ve ~850 Mbps'yi açan mod — AP kablosuz
+istemcileri kendi subnet'ine alıyor (`192.168.1.0/24` arkasında
+`192.168.2.0/24`). Multicast o sınırı geçmiyor, dolayısıyla kablosuz
+istemcilerden şunlar çalışmıyor:
+
+- AirPrint
+- AirPlay / Chromecast
+- HomeKit
+- genel olarak `_ipp._tcp`, `_raop._tcp`, `_googlecast._tcp`, `_hap._tcp`
+
+### Ne eklendi
+
+`files/etc/avahi/avahi-daemon.conf`:
+
+```ini
+[server]
+host-name=ex530v-ap
+domain-name=local
+use-ipv4=yes
+use-ipv6=no
+enable-dbus=yes
+allow-interfaces=br-lan,br-wan,wan,lan1,lan2,lan3
+
+[publish]
+publish-addresses=yes
+publish-hinfo=no
+publish-workstation=no
+publish-domain=yes
+publish-dns-sd=yes
+
+[reflector]
+enable-reflector=yes
+reflect-ipv4=yes
+reflect-ipv6=no
+```
+
+`files/etc/uci-defaults/95-enable-avahi`:
+
+```sh
+#!/bin/sh
+[ -x /etc/init.d/avahi-daemon ] && /etc/init.d/avahi-daemon enable
+exit 0
+```
+
+Paketler: `avahi-dbus-daemon`, `avahi-utils`, `avahi-daemon-service-http`,
+`avahi-daemon-service-ssh`, `umdns`, `dbus`, `libdbus`.
+
+`umdns` OpenWrt'nin kendi hafif mDNS responder'ı; yedek olarak ve `_ssh._tcp`
+yayını için duruyor. Reflector'lık yapan `avahi`.
+
+### Notlar
+
+- IPv6 reflection bilinçli kapalı. `use-ipv6=yes` / `reflect-ipv6=yes`
+  ikilisini ancak IPv4 yolu doğrulandıktan sonra açın, yoksa hata ayıklaması
+  zorlaşıyor.
+- Reflector iki tarafta da multicast görmek zorunda. Router mode'da discovery
+  hâlâ çalışmıyorsa olağan sebep, **üstteki** router'ın AP'nin WAN'ının takılı
+  olduğu portta multicast'i filtrelemesi.
+
+### Doğrulama
+
+```sh
+# AP üzerinde
+avahi-browse -art | head -40
+logread | grep -i avahi
+```
+
+Sonra kablosuz bir cihazdan kablolu Apple TV'ye AirPlay deneyin.
+
+---
+
+## 3. Teşhis ve tooling paketleri
+
+Hepsi imajın içinde, böylece router mode'daki bir cihazı feed olmadan debug
+edebiliyorsunuz.
+
+| Grup | Paketler |
+|---|---|
+| Ağ teşhisi | `tcpdump`, `ethtool`, `mtr-nojson`, `bind-dig`, `arp-scan` |
+| Süreç/sistem | `htop`, `ncdu`, `usbutils`, `pciutils` |
+| Shell | `nano`, `screen`, `tmux`, `curl`, `wget-ssl` |
+| Traffic control | `tc-full`, `ip-full` |
+| Storage | `block-mount`, `e2fsprogs`, `dosfstools`, `f2fs-tools` |
+| DNS/DHCP | `dnsmasq-full` |
+| SSH | `openssh-sftp-server` |
+| LuCI | `luci-app-commands`, `luci-app-ttyd` |
+| Derin debug | `bridger`, `iperf3` (+ bridger'ın dependency'lerinden 4 `kmod-sched-*`) |
+
+`tc-full` özellikle önemli: `tc filter show dev X ingress`, bridger'ın BPF
+programlarını gerçekten takıp takmadığını ve flower kurallarının hardware'de
+olup olmadığını görmenin yolu. `tc` olmayan bir build, bridge yolu bozukmuş gibi
+gösteriyor — değil.
+
+`ip-full` tam `ip`'yi `-s -s` link istatistikleriyle veriyor.
+
+### Maliyet
+
+İmaj ~9.6 MB'tan ~17 MB sysupgrade'e çıkıyor. 512 MB flash'lı bir cihaz için
+sorun değil.
+
+---
+
+## 4. Build dokümanı
+
+Bkz. [`BUILD.tr.md`](BUILD.tr.md). Üç ortam sorunu için yazıldı, çünkü her biri
+nedeninden başka bir yere işaret eden hata üretiyor:
+
+1. root olarak `make` → `tools/tar`, `you should not run configure as root`
+2. git **worktree** → `apk`, `base-files`'ı `package version is invalid` diye reddediyor
+3. Ubuntu 24.04'ün gömülü fakeroot'u → her paralellikte
+   `libfakeroot: connect: Connection refused`
+
+Özellikle 2 ve 3 source bug'ı gibi görünüyor, değil.
+
+---
+
+## Bilinçli dokunulmayanlar
+
+- `target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts` — upstream, bayt bayt aynı
+- `openwrt/airoha-ex530v.diff` — aynen uygulandı, 9 kernel patch'inin hepsi +
+  mt76 0302 + mac80211 423
+- `target/linux/airoha/en7523/config-6.18` — sadece upstream patch içeriği; bu
+  fork **hiçbir** `CONFIG_EXTRA_FIRMWARE` eklemiyor (aşağıya bak)
+- Diğer tüm `files/` girdileri
+
+### `CONFIG_EXTRA_FIRMWARE` denemesi hakkında
+
+Daha önce `firmware: unavailable` sorununu çözmek için NPU firmware'ini
+`CONFIG_EXTRA_FIRMWARE` ile `vmlinux` içine gömmeyi denedik. Bırakıldı, çünkü
+**o yazı yanlış alarmdı**: NPU firmware'i normal `/lib/firmware/airoha/`
+yolundan sorunsuz boot ediyor, sadece debugfs status dosyası EN7523'te sürüm
+bildiremiyor. `TESTING.tr.md`'yi okumadan bunu geri eklemeyin.

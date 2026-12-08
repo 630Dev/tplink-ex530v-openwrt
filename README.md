@@ -1,84 +1,124 @@
-# TP-Link EX530v için OpenWrt — genişletilmiş fork
+**English** · [Türkçe](README.tr.md)
 
-[laserbirdx/tplink-ex530v-openwrt](https://github.com/laserbirdx/tplink-ex530v-openwrt)
-üzerine kurulu bir fork. Upstream portu olduğu gibi koruyor, üzerine birkaç şey
-ekliyor: güncel bir `bridger` pin'i, alt ağlar arası mDNS reflector, teşhis
-araçları ve epey zaman kaybettiren tuzakları anlatan yeni bir build dokümanı.
+# OpenWrt for TP-Link EX530v — extended fork
 
-Upstream'in hiçbir dosyası yeniden yorumlanmadı, hiçbir davranışı değiştirilmedi.
+A fork of [laserbirdx/tplink-ex530v-openwrt](https://github.com/laserbirdx/tplink-ex530v-openwrt).
+It keeps the upstream port intact and adds a few things on top: an up-to-date
+`bridger` pin, an mDNS reflector across subnets, diagnostic tooling, USB
+tethering, and a rewritten build guide covering the traps that cost real time.
 
-> **Resmî değil.** Bu kart upstream OpenWrt'de yok. İlk kurulum için serial
-> console şart. Öncesinde tam bir flash yedeği alın. Sorumluluk sizde.
+No upstream file has been reinterpreted; no upstream behaviour has been changed.
 
----
-
-## Bu fork ne yapıyor
-
-Dört şey. Fazlası yok.
-
-| # | Değişiklik | Sebep |
-|---|-----------|-------|
-| 1 | `bridger`, `2026.09.18~2a2d1261` sürümüne pinlendi | Upstream ağacı `2026-03-23` getiriyor. O sürüm kernel 6.18'de tc hardware counter'larını okuyamıyor — handle ile `GETTFILTER` `ENOENT` dönüyor. Flow'lar saniyede bir silinip yeniden kuruluyordu. |
-| 2 | mDNS reflector (`avahi`, `umdns`) imaja gömüldü, config hazır | Router mode istemcileri ikinci bir subnet'e atıyor; bu da AirPrint, AirPlay, Chromecast ve HomeKit discovery'yi bozuyor. Reflector bunu geri getiriyor. |
-| 3 | Teşhis ve tooling paketleri imaja girdi | `tc`, `tcpdump`, `ethtool`, `mtr`, `htop`, `nano`, `screen`, `tmux`, `dig`, `arp-scan` ve storage araçları. Router mode'daki bir cihazı feed olmadan debug edebilmek için. |
-| 4 | USB tethering desteği | Android (RNDIS/NCM) ve iPhone (ipheth) telefonlar USB'ye takılınca `usb0` üzerinden otomatik WAN olur. Kablolu WAN'a göre öncelikli, çıkarınca geri döner. |
-| 5 | Build dokümanı baştan yazıldı | `docs/BUILD.md`. Yolda bizi yanlış yere yönlendiren üç ortam sorununu anlatıyor. |
-
-Detaylı gerekçeler: [`docs/OUR-CHANGES.md`](docs/OUR-CHANGES.md).
+> **Unofficial.** This board is not in upstream OpenWrt. First installation needs
+> a serial console. Take a full flash backup first. You do this at your own risk.
 
 ---
 
-## Repo yapısı
+## What this fork does
+
+Five things. Nothing more.
+
+| # | Change | Why |
+|---|--------|-----|
+| 1 | `bridger` pinned to `2026.09.18~2a2d1261` | Upstream ships `2026-03-23`. That version cannot read tc hardware counters on kernel 6.18 — by-handle `GETTFILTER` returns `ENOENT`. Flows were deleted and re-created every second. |
+| 2 | mDNS reflector (`avahi`, `umdns`) baked in, preconfigured | Router mode puts clients on a second subnet, which breaks AirPrint, AirPlay, Chromecast and HomeKit discovery. The reflector restores it. |
+| 3 | Diagnostics and tooling added to the image | `tc`, `tcpdump`, `ethtool`, `mtr`, `htop`, `nano`, `screen`, `tmux`, `dig`, `arp-scan` and storage tools, so a router-mode device can be debugged without a package feed. |
+| 4 | USB tethering | An Android (RNDIS/NCM) or iPhone (ipheth) plugged into USB becomes the WAN automatically via `usb0`. Preferred over the wired WAN, falls back when unplugged. |
+| 5 | Build documentation rewritten | `docs/BUILD.md`. Covers three environment problems that each point somewhere other than the cause. |
+
+Full reasoning: [`docs/OUR-CHANGES.md`](docs/OUR-CHANGES.md).
+
+---
+
+## Repository layout
 
 ```
-README.md                      bu dosya
-CHANGELOG.md                   kronolojik değişiklik listesi
+README.md                      this file
+CHANGELOG.md                   chronological change log
 openwrt/
-  airoha-ex530v.diff           upstream port patch'i — DEĞİŞMEDİ, aynen uygulanır
-  our-additions.diff           bu fork'un tek tracked source değişikliği (bridger pin)
-  diffconfig                   release image'ları üretirken kullanılan tam .config
-files/                         ilk boot varsayılanları, ağaç köküne kopyalanır
-  etc/avahi/avahi-daemon.conf  mDNS reflector config (bu fork)
-  etc/uci-defaults/95-enable-avahi   ilk boot'ta avahi'yi aktive eder (bu fork)
+  airoha-ex530v.diff           upstream port patch — UNCHANGED, applied verbatim
+  our-additions.diff           this fork's only tracked source change (bridger pin)
+  diffconfig                   full .config used to build the release images
+files/                         first-boot defaults, copied to the tree root
+  etc/avahi/avahi-daemon.conf  mDNS reflector config (this fork)
+  etc/uci-defaults/95-enable-avahi   enables avahi on first boot (this fork)
   etc/modules.conf             options mt7915e wed_enable=1 (upstream)
-  etc/rc.local                 upstream ilk boot varsayılanları
+  etc/rc.local                 upstream first-boot defaults
   etc/board.d/02_network       upstream
   etc/hotplug.d/net/30-ex530v-flowtable   upstream
   etc/uci-defaults/90-ex530v-wed          upstream
-  etc/uci-defaults/96-usb-tethering        USB tethering WAN'ı (bu fork)
-  etc/hotplug.d/net/40-usb-tethering       telefon takılınca ifup (bu fork)
+  etc/uci-defaults/96-usb-tethering        USB tethering WAN (this fork)
+  etc/hotplug.d/net/40-usb-tethering       ifup when the phone appears (this fork)
   www/luci-static/.../25_storage.js       upstream
 target/linux/airoha/dts/
-  en7523-tplink_ex530v_v1.dts  upstream DTS — DEĞİŞMEDİ
+  en7523-tplink_ex530v_v1.dts  upstream DTS — UNCHANGED
 docs/
-  OUR-CHANGES.md               ne değişti, neden
-  BUILD.md                     build rehberi + tuzaklar
-  TESTING.md                   gerçek donanımda ölçülenler
-  ROUTER-MODE.md               dumb AP vs router mode, config'lerle
-  USB-TETHERING.md             telefon internetini USB'den yansıtma
+  OUR-CHANGES.md               what changed, and why
+  BUILD.md                     build guide + the traps
+  TESTING.md                   measured on real hardware
+  ROUTER-MODE.md               dumb AP vs router mode, with configs
+  USB-TETHERING.md             share a phone's internet over USB
+  u-boot.md                    vendor U-Boot: slots, image header, boot flags
+  wifi-offload.md              Wi-Fi datapath (PPE/WDMA/WED) and NPU bring-up
+assets/
+  uart.jpg                     where the UART pads are on the board
 ```
 
-Base tree bu repoda **yok**. Bu bir overlay repo — upstream ile aynı mantık.
-Sirherobrine23 fork'unu pinlenmiş bir commit'te clone'layıp üstüne
-uyguluyorsunuz.
+Every document has a Turkish twin with the same name plus `.tr.md`, and a
+language switcher at the top.
+
+The base tree is **not** in this repo. This is an overlay repo, the same shape as
+upstream: you clone the sirherobrine23 fork at a pinned commit and apply this on
+top.
 
 ---
 
-## İlk boot varsayılanları
+## Serial console (UART)
 
-| | Değer |
+<p align="center"><img src="assets/uart.jpg" alt="UART pads" width="420" /></p>
+
+**The stock board has no UART header.** What you get is four through-holes
+(through-hole pads) on the board edge, next to `C216` (the `BOT` side). You have
+to either:
+
+- **solder a 4-pin header** into the holes, or
+- **hold pogo pins** against the pads — no soldering, but you need a third hand
+  (or a clamp) because a pin that slips mid-flash is a bad time.
+
+From left to right as in the photo:
+
+| Pin | Signal | Wire in the photo |
+|---|---|---|
+| 1 | 3.3 V | not connected |
+| 2 | GND | yellow |
+| 3 | RX | red |
+| 4 | TX | orange |
+
+115200 8N1, 3.3 V. Do not connect the 3.3 V pin. If you see no output, swap
+RX and TX.
+
+This is required for the first installation: the stock U-Boot only accepts
+`tftpboot` / `bootm` over the serial console, so you need a USB-TTL adapter
+(3.3 V) to reach the `ECNT>` prompt.
+
+---
+
+## First boot
+
+
+| | Value |
 |---|---|
 | **LAN** | **`192.168.1.1`**, DHCP server |
-| **Login** | `root`, şifresiz |
-| **Wi-Fi** | açık, `EX530v-OpenWrt-2G` / `EX530v-OpenWrt-5G` |
-| **firewall** | flow offloading (software + hardware) açık |
+| **Login** | `root`, no password |
+| **Wi-Fi** | enabled and open, `EX530v-OpenWrt-2G` / `EX530v-OpenWrt-5G` |
+| **firewall** | flow offloading (software + hardware) enabled |
 
-Cihaz ağa bağlı değilken bu adreste açılır; WAN, Wi-Fi ve diğer her şeyi
-kendiniz ayarlarsınız.
+The device comes up on that address with nothing connected; you set up WAN,
+Wi-Fi and everything else yourself.
 
 ---
 
-## Dört komutta build
+## Build in four steps
 
 ```bash
 git clone --branch airoha https://sirherobrine23.com.br/airoha/openwrt
@@ -97,75 +137,75 @@ make defconfig
 make -j$(nproc) FAKEROOT=/usr/bin/fakeroot-sysv
 ```
 
-Ubuntu 24.04'te `FAKEROOT=/usr/bin/fakeroot-sysv` kısmı **opsiyonel değil**.
-Onsuz build packaging aşamasında `libfakeroot: connect: Connection refused`
-diyerek ölüyor. Sebebi ve diğer iki tuzak `docs/BUILD.md` içinde.
+On Ubuntu 24.04, `FAKEROOT=/usr/bin/fakeroot-sysv` is **not optional**. Without
+it the build dies at packaging with `libfakeroot: connect: Connection refused`.
+The reason, and the other two traps, are in `docs/BUILD.md`.
 
-Çıktı:
+Output:
 
 ```
 bin/targets/airoha/en7523/
-  …-initramfs-kernel.bin        RAM'den boot (TFTP), flash'a yazmaz
-  …-squashfs-sysupgrade.bin     kurulum / yükseltme
-  …-squashfs-slotb-kernel.bin   slot B kernel, sysupgrade'in 1. parçası
-  …-squashfs-rootfs.squashfs    rootfs, sysupgrade'in 2. parçası
+  …-initramfs-kernel.bin        RAM boot (TFTP), writes nothing to flash
+  …-squashfs-sysupgrade.bin     install / upgrade
+  …-squashfs-slotb-kernel.bin   slot B kernel, part 1 of the sysupgrade image
+  …-squashfs-rootfs.squashfs    rootfs, part 2 of the sysupgrade image
 ```
 
 ---
 
-## Kendi fork'un olarak yayınlama
+## Publishing as your own fork
 
-Bu dizin zaten tek commit'lik bir git repo. GitHub'a atmak için:
+This directory is already a git repository with one commit. To publish it:
 
 ```bash
-# 1. GitHub'da boş bir repo aç, örn. <sen>/tplink-ex530v-openwrt
-# 2. bu dizinden:
-git remote add mine git@github.com:<sen>/tplink-ex530v-openwrt.git
+# 1. create an empty repo on GitHub, e.g. <you>/tplink-ex530v-openwrt
+# 2. from this directory:
+git remote add mine git@github.com:<you>/tplink-ex530v-openwrt.git
 git push -u mine main
 ```
 
-GitHub'ın bunu gerçek bir *fork* gibi göstermesini ("forked from" yazısıyla)
-istiyorsan önce web'den fork'la, sonra bu history'yi üstüne force-push et:
+If you want GitHub to show it as a real *fork* (with the "forked from" banner),
+fork via the web UI first, then force-push this history over it:
 
 ```bash
-git remote add mine git@github.com:<sen>/tplink-ex530v-openwrt.git
+git remote add mine git@github.com:<you>/tplink-ex530v-openwrt.git
 git push -u --force mine main
 ```
 
 ---
 
-## Gerçek donanımda durum
+## Status on real hardware
 
-Kernel 6.18.55 çalışan bir EX530v v1 üzerinde doğrulandı:
+Verified on an EX530v v1 running kernel 6.18.55:
 
-| Özellik | Sonuç |
+| Feature | Result |
 |---|---|
-| Flash'tan boot, UBI rootfs + overlay | çalışıyor |
-| Kablolu hız | ~900 Mbps |
-| Wi-Fi upload (NPU → PPE) | 519 Mbps, CPU %5–7 |
+| Boot from flash, UBI rootfs + overlay | working |
+| Wired throughput | ~900 Mbps |
+| Wi-Fi upload (NPU → PPE) | 519 Mbps, CPU 5–7 % |
 | Wi-Fi download, **router mode** (PPE → WDMA → WED) | **~850 Mbps** |
 | Wi-Fi download, dumb AP bridge mode | ~500 Mbps |
-| NPU firmware | OpenNPU v8.0.0_KITE, 4/4 core self-test ok |
-| Alt ağlar arası mDNS | avahi reflector, ilk boot'ta aktif |
+| NPU firmware | OpenNPU v8.0.0_KITE, 4/4 cores self-test ok |
+| mDNS across subnets | avahi reflector, enabled at first boot |
 
-Aynı sayıların peşine düşmeden önce bilmen gereken iki şey var:
+Two things to know before chasing the same numbers:
 
-- **Dumb AP bridge mode'da WED hardware path kullanılmıyor.** bridger yazılımsal
-  bir eBPF redirect (`bridger_input`, altı bridge portunda da doğrulandı) takıyor
-  ve bridged flow'lar için bilinçli olarak tc-flower kuralı üretmiyor — `flow.c`
-  içindeki koşul `!dev->br`. Yani bridge mode CPU ile forward eden yazılım
-  köprüsü, bu SoC'de de ~500 Mbps'de tavan yapıyor.
-- **`/sys/kernel/debug/airoha_npu/status` içindeki `firmware: unavailable`
-  NPU'nun patladığı anlamına gelmiyor.** EN7523 firmware'i `GET_NPU_VERSION`
-  komutunu implement etmiyor, dolayısıyla status dosyası sürüm bildiremiyor ve
-  hep bu yazıyı basıyor. Doğru kaynak NPU'nun kendi UART çıktısı:
-  `NPU Version: OpenNPU v8.0.0_KITE` ve dört tane `self-test ok` satırı.
+- **Dumb AP bridge mode does not use the WED hardware path.** bridger attaches a
+  software eBPF redirect (`bridger_input`, verified on all six bridge ports) and
+  deliberately emits no tc-flower rules for bridged flows — its `flow.c` gates on
+  `!dev->br`. Bridge mode is therefore CPU-forwarded software bridging and tops
+  out around 500 Mbps on this SoC.
+- **`firmware: unavailable` in `/sys/kernel/debug/airoha_npu/status` does not
+  mean the NPU failed.** The EN7523 firmware does not implement
+  `GET_NPU_VERSION`, so the status file cannot report a version and always prints
+  that string. The NPU's own UART output is authoritative: look for
+  `NPU Version: OpenNPU v8.0.0_KITE` and four `self-test ok` lines.
 
-Ölçümler ve detaylar: [`docs/TESTING.md`](docs/TESTING.md).
+Measurements and details: [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
 
-## Lisans
+## License
 
-GPL-2.0, upstream OpenWrt ve Linux kernel ile aynı. Upstream portun telifi
-yazarına ait; `LICENSE` ve upstream repo'ya bakın.
+GPL-2.0, same as upstream OpenWrt and the Linux kernel. Upstream port copyright
+belongs to its author; see `LICENSE` and the upstream repository.

@@ -1,15 +1,17 @@
-# Build rehberi
+**English** · [Türkçe](BUILD.tr.md)
 
-Hedef: TP-Link EX530v v1, Airoha EN7523, kernel 6.18.55.
-Kullandığımız ve doğruladığımız ortam: **WSL2 üzerinde Ubuntu 24.04 LTS**,
-12 çekirdek, 24 GB RAM.
+# Build guide
 
-Başlamadan önce sondaki üç tuzağa bakın. Üçü de gerçek sebepten bambaşka bir yere
-işaret eden hatalar üretiyor.
+Target: TP-Link EX530v v1, Airoha EN7523, kernel 6.18.55.
+Environment we used and verified: **Ubuntu 24.04 LTS on WSL2**, 12 cores,
+24 GB RAM.
+
+Read the three traps at the end before you start. All three produce errors that
+point somewhere other than the actual cause.
 
 ---
 
-## 1. Host dependency'leri
+## 1. Host dependencies
 
 ```bash
 sudo apt update
@@ -22,26 +24,26 @@ sudo apt install -y \
   libgmp3-dev libmpc-dev libmpfr-dev texinfo
 ```
 
-`fakeroot` zaten kurulu geliyor. Neden gömülü kopyayı ezmemiz gerektiği için
-tuzak #3'e bakın.
+`fakeroot` is already installed. See trap #3 for why the bundled copy has to be
+overridden.
 
 ---
 
-## 2. Kaynak
+## 2. Source
 
 ```bash
 git clone --branch airoha https://sirherobrine23.com.br/airoha/openwrt
 cd openwrt
 git checkout eca3d0b3356211ef708a750c8514352d37424340
-# kontrol: kernel 6.18.55
+# check: kernel 6.18.55
 grep LINUX_VERSION-6.18 target/linux/generic/kernel-6.18
 ```
 
-Bu **tam bir clone** olmalı, worktree değil. Sebebi tuzak #2.
+This must be a **full clone**, not a worktree. Reason: trap #2.
 
 ---
 
-## 3. Portu uygula
+## 3. Apply the port
 
 ```bash
 # upstream port
@@ -49,34 +51,34 @@ cp  <fork>/target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts \
     target/linux/airoha/dts/
 git apply <fork>/openwrt/airoha-ex530v.diff
 
-# bu fork'un değişikliği
+# this fork's change
 git apply <fork>/openwrt/our-additions.diff
 
-# ilk boot varsayılanları + avahi config
+# first-boot defaults + avahi config
 cp -a <fork>/files .
 
 # build config
 cp <fork>/openwrt/diffconfig .config
 ```
 
-`airoha-ex530v.diff` upstream'e göre şunları içeriyor:
+`airoha-ex530v.diff` contains, relative to upstream:
 
 - image recipe (TP-Link slot B header, NAND sysupgrade tar)
-- sysupgrade handler (ilk kurulumda UBI format, vendor boot flag)
-- zorunlu kernel command line
-- `config-6.18` içinde `CONFIG_CMDLINE_FORCE`, `CONFIG_EARLY_PRINTK`
-- kernel text offset patch'i
-- Wi-Fi offload patch'leri `9991`–`9996`
+- sysupgrade handler (UBI format on first install, vendor boot flag)
+- forced kernel command line
+- `CONFIG_CMDLINE_FORCE`, `CONFIG_EARLY_PRINTK` in `config-6.18`
+- kernel text offset patch
+- Wi-Fi offload patches `9991`–`9996`
 - mt76 `0302`, mac80211 `423`
 
-Hepsi aynen uygulanıyor.
+All of it is applied verbatim.
 
 ---
 
-## 4. Build kullanıcısı
+## 4. Build user
 
-OpenWrt root olarak derlenmiyor (tuzak #1). root iken normal bir kullanıcı açıp
-oraya geçin:
+OpenWrt does not build as root (trap #1). If you are root, create a normal user
+and switch to it:
 
 ```bash
 useradd -m -s /bin/bash builder
@@ -88,7 +90,7 @@ cd ~/openwrt
 
 ---
 
-## 5. Feed'ler ve config
+## 5. Feeds and config
 
 ```bash
 ./scripts/feeds update -a
@@ -96,24 +98,24 @@ cd ~/openwrt
 make defconfig
 ```
 
-Beklenen ve görmezden gelinecek gürültü:
+Expected noise, safe to ignore:
 
 ```
 WARNING: Makefile 'package/feeds/video/...' has a dependency on 'libffi', which does not exist
 tmp/.config-package.in: error: recursive dependency detected! ... qt5base / qt6base
 ```
 
-Bunlar ilgisiz `video` feed'inden geliyor, bu hedefi etkilemiyor. `defconfig`
-yine de `.config`'i başarıyla yazıyor.
+These come from the unrelated `video` feed and do not affect this target.
+`defconfig` still writes `.config` successfully.
 
-Kritik olanların çözüldüğünü kontrol edin:
+Check that the critical selections resolved:
 
 ```bash
 grep -E '^CONFIG_PACKAGE_(bridger|iperf3|avahi-dbus-daemon|umdns|tc-full|ip-full)=y$' .config
 grep    '^CONFIG_TARGET_airoha_en7523_DEVICE_tplink_ex530v-v1=y$' .config
 ```
 
-Biri eksikse `feeds install -a` yarım kalmıştır, tekrar çalıştırın.
+If one is missing, `feeds install -a` did not finish; run it again.
 
 ---
 
@@ -123,24 +125,24 @@ Biri eksikse `feeds install -a` yarım kalmıştır, tekrar çalıştırın.
 make -j$(nproc) FAKEROOT=/usr/bin/fakeroot-sysv
 ```
 
-`FAKEROOT=/usr/bin/fakeroot-sysv` **zorunlu**. Sebebi tuzak #3.
+`FAKEROOT=/usr/bin/fakeroot-sysv` is **mandatory**. Reason: trap #3.
 
-12 çekirdekte kabaca:
+On 12 cores, roughly:
 
-| Aşama | Süre |
+| Stage | Time |
 |---|---|
-| tools (LLVM-BPF kaynaktan dahil) | ~45–60 dk |
-| toolchain | ~20–30 dk |
-| paketler | ~15–25 dk |
-| image'lar | ~2 dk |
+| tools (including LLVM-BPF from source) | ~45–60 min |
+| toolchain | ~20–30 min |
+| packages | ~15–25 min |
+| images | ~2 min |
 
-Elinizde önceki bir build'den `llvm-bpf` dizini varsa, build'den önce ağaç köküne
-`llvm-bpf` adıyla kopyalayın. `defconfig` sonrasında
-`CONFIG_USE_LLVM_PREBUILT=y` seçiliyor ve uzun LLVM derlemesi atlanıyor.
+If you already have an `llvm-bpf` directory from a previous build, copy it to the
+tree root as `llvm-bpf` before building. After `defconfig`,
+`CONFIG_USE_LLVM_PREBUILT=y` is selected and the long LLVM compile is skipped.
 
 ---
 
-## 7. Çıktı
+## 7. Output
 
 ```
 bin/targets/airoha/en7523/
@@ -154,35 +156,35 @@ bin/targets/airoha/en7523/
 
 ---
 
-## 8. Flash etmeden önce doğrula
+## 8. Verify before flashing
 
-Rootfs'i çıkarıp daha önce başımıza iş açan şeylere bakın:
+Extract the rootfs and check the things that have bitten us before:
 
 ```bash
 unsquashfs -d /tmp/sq bin/targets/airoha/en7523/*-rootfs.squashfs 2>/dev/null || \
   staging_dir/host/bin/unsquashfs4 -d /tmp/sq \
   build_dir/target-arm_cortex-a7_musl_eabi/linux-airoha_en7523/root.squashfs
 
-# bridger düzeltmesi gerçekten girmiş mi
-strings /tmp/sq/usr/sbin/bridger | grep -c nl_geterror      # >= 1 bekleniyor
+# did the bridger fix actually land
+strings /tmp/sq/usr/sbin/bridger | grep -c nl_geterror      # expect >= 1
 
-# avahi hazır ve açık mı
+# is avahi present and enabled
 grep -E 'enable-reflector|reflect-ipv4' /tmp/sq/etc/avahi/avahi-daemon.conf
 ls /tmp/sq/etc/rc.d/ | grep avahi
 
-# tc var mı
+# is tc there
 ls -l /tmp/sq/sbin/tc
 ```
 
-Manifest'in uyuşması yetmiyor. Daha önce bir image'ı eski bridger pin'iyle
-yayınladık, manifest ise çoktan yeni sürümü gösteriyordu — paket bayat bir
-`build_dir`'den yeniden derlenmişti. Binary'ye bakın.
+The manifest matching is not enough. We once shipped an image with the old
+bridger pin while the manifest already showed the new version — the package had
+been rebuilt from a stale `build_dir`. Look at the binary.
 
 ---
 
-# Üç tuzak
+# The three traps
 
-## Tuzak 1 — root olarak build
+## Trap 1 — building as root
 
 ```
 configure: error: you should not run configure as root
@@ -190,59 +192,58 @@ configure: error: you should not run configure as root
     ERROR: tools/tar failed to build.
 ```
 
-OpenWrt'nin `tools/tar`'ı root olarak `configure` çalıştırmayı reddediyor.
-`FORCE_UNSAFE_CONFIGURE` **vermeyin**; normal kullanıcı olarak derleyin (adım 4).
-Root build'ler ayrıca `build_dir` içinde root sahipli dosyalar bırakıyor ve
-sonraki build'lerde kullanıcıyı bozuyor.
+OpenWrt's `tools/tar` refuses to run `configure` as root. Do **not** set
+`FORCE_UNSAFE_CONFIGURE`; build as a normal user (step 4). Root builds also leave
+root-owned files in `build_dir` and break subsequent builds for the user.
 
-## Tuzak 2 — git worktree
+## Trap 2 — git worktree
 
 ```
 ERROR: info field 'version' has invalid value: package version is invalid
 ```
 
-`base-files` paket sürümünü `git describe`'dan alıyor. Bir **worktree**'de `.git`
-işaretçi dosyası olduğu için sürüm `261203.22782~unknown` değerine düşüyor ve
-`apk mkpkg` bunu reddediyor. Belirti, packaging sırasında `base-files` veya
-`libc` hatası — git sorununa hiç benzemiyor.
+`base-files` derives its package version from `git describe`. In a **worktree**
+`.git` is a pointer file, so the version collapses to something like
+`261203.22782~unknown` and `apk mkpkg` rejects it. The symptom is a `base-files`
+or `libc` failure during packaging — nothing like a git problem.
 
-Tam `git clone` kullanın. Kontrol:
+Use a full `git clone`. Check:
 
 ```bash
-git describe --always --tags      # 'unknown' değil, tag benzeri bir şey dönmeli
+git describe --always --tags      # must not be 'unknown', should look like a tag
 ```
 
-## Tuzak 3 — paralel build'de gömülü fakeroot
+## Trap 3 — bundled fakeroot under parallel build
 
 ```
 libfakeroot: connect: Connection refused
 make[2]: *** [...libc-1.2.6-r5.apk] Error 1
 ```
 
-OpenWrt kendi `fakeroot`'unu (**2.1.3**) `staging_dir/host/bin/fakeroot` altında
-derliyor ve her `apk mkpkg`'de onu kullanıyor. Bu ortamda eşzamanlılığa dayanıklı
-değil:
+OpenWrt builds its own `fakeroot` (**2.1.3**) at
+`staging_dir/host/bin/fakeroot` and uses it for every `apk mkpkg`. It is not
+concurrency-safe in this environment:
 
-| Test | Sonuç |
+| Test | Result |
 |---|---|
-| aynı anda 1 çağrı | çalışıyor |
-| 4 paralel | patlıyor |
-| 8 paralel | patlıyor |
-| sistem `fakeroot` 1.33, 8 paralel | çalışıyor |
+| 1 call at a time | works |
+| 4 in parallel | fails |
+| 8 in parallel | fails |
+| system `fakeroot` 1.33, 8 in parallel | works |
 
-`-j12` ile eşzamanlı her paket packaging'de patlıyor, bu da `libs/toolchain`,
-`gpio-button-hotplug` ve `opennpu` aynı anda bozulmuş gibi görünüyor.
+With `-j12` every concurrent package dies during packaging, which makes it look
+like `libs/toolchain`, `gpio-button-hotplug` and `opennpu` all broke at once.
 
-`rules.mk` içinde `FAKEROOT := $(STAGING_DIR_HOST)/bin/fakeroot` var ve make
-komut satırından verilen değer bunu eziyor:
+`rules.mk` has `FAKEROOT := $(STAGING_DIR_HOST)/bin/fakeroot`, and a value passed
+on the make command line overrides it:
 
 ```bash
 make -j$(nproc) FAKEROOT=/usr/bin/fakeroot-sysv
 ```
 
-Uzun build'e başlamadan önce ezip ezmediğini test edin:
+Test that the override works before starting a long build:
 
 ```bash
 make package/libs/toolchain/compile FAKEROOT=/usr/bin/fakeroot-sysv -j4
-ls -l bin/targets/airoha/en7523/packages/libc-*.apk   # oluşmuş olmalı
+ls -l bin/targets/airoha/en7523/packages/libc-*.apk   # must exist
 ```

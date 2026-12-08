@@ -1,52 +1,55 @@
-# Dumb AP mi, router mode mu
+**English** · [Türkçe](ROUTER-MODE.tr.md)
 
-Aynı donanım, iki farklı rol. Sonuçlar ciddi biçimde farklı, o yüzden hangisini
-istediğinize karar vermeden önce ikisini de bilmeniz gerekiyor.
+# Dumb AP or router mode
 
-> **Not:** imaj varsayılan adresi `192.168.1.1`'dir. Bu dokümanda geçen
-> `192.168.2.0/24` **örnektir** — router mode'a geçerken sizin seçtiğiniz subnet.
+Same hardware, two different roles. The results differ significantly, so you
+should know both before deciding.
+
+> **Note:** the image's default address is `192.168.1.1`. The `192.168.2.0/24`
+> used in this document is an **example** — the subnet you pick when switching to
+> router mode.
 
 | | Dumb AP (bridge) | Router mode (NAT + DHCP) |
 |---|---|---|
-| İstemci IP'leri | `192.168.1.x`, ana router ile aynı | `192.168.2.x`, AP'nin kendi subnet'i |
+| Client IPs | `192.168.1.x`, same as main router | `192.168.2.x`, the AP's own subnet |
 | Wi-Fi download | ~500 Mbps | **~850 Mbps** |
-| WED hardware path | kullanılmıyor | **aktif** |
-| NPU upload offload | aktif | aktif |
-| AirPrint / AirPlay / Chromecast | sorunsuz | reflector gerekiyor |
-| Çift NAT | yok | var (çoğu trafik için zararsız) |
-| Port forwarding | sadece ana router'da | iki router'da da |
+| WED hardware path | not used | **active** |
+| NPU upload offload | active | active |
+| AirPrint / AirPlay / Chromecast | works | needs a reflector |
+| Double NAT | no | yes (harmless for most traffic) |
+| Port forwarding | main router only | on both routers |
 
 ---
 
-## Neden router mode daha hızlı
+## Why router mode is faster
 
-Dumb AP'de trafik **bridged**. bridger bu trafiği yazılımsal eBPF ile
-yönlendiriyor, WED hardware path'ine hiç girmiyor (sebebi `TESTING.md`'de,
-`flow.c`'deki `!dev->br` koşulu).
+In a dumb AP the traffic is **bridged**. bridger forwards it with a software eBPF
+program and never enters the WED hardware path (the reason is in
+[`TESTING.md`](TESTING.md) — the `!dev->br` condition in `flow.c`).
 
-Router mode'da trafik **routed**. netfilter flowtable devreye giriyor, PPE FOE
-girdisi oluşuyor ve indirme yönünde `PPE → WDMA → WED` hardware yolu kullanılıyor.
-Portun README'sindeki ~100 MB/s tam olarak bu yol.
+In router mode the traffic is **routed**. The netfilter flowtable engages, a PPE
+FOE entry is created, and the download direction uses the `PPE → WDMA → WED`
+hardware path. That is exactly the ~100 MB/s in the port README.
 
-Yani fark firmware'de değil, trafiğin hangi yoldan geçtiğinde.
+So the difference is not firmware, it is which path the traffic takes.
 
 ---
 
-## Router mode'a geçiş
+## Switching to router mode
 
-AP'nin **WAN** portu ana router'ın LAN'ına takılı olmalı. PPPoE'ye gerek yok;
-PPPoE'yi ana router yapıyor, bu AP sadece DHCP client oluyor.
+The AP's **WAN** port must be plugged into the main router's LAN. No PPPoE
+needed; the main router does PPPoE, this AP just becomes a DHCP client.
 
 ```sh
-# WAN ana router'dan DHCP ile IP alır
+# WAN gets an IP from the main router over DHCP
 uci set network.wan.proto='dhcp'
 
-# LAN yeni subnet'e taşınır
+# move LAN to a new subnet
 uci set network.lan.proto='static'
 uci set network.lan.ipaddr='192.168.2.1'
 uci set network.lan.netmask='255.255.255.0'
 
-# kablosuz istemciler için DHCP
+# DHCP for wireless clients
 uci set dhcp.lan=dhcp
 uci set dhcp.lan.start='100'
 uci set dhcp.lan.limit='150'
@@ -55,7 +58,7 @@ uci set dhcp.lan.dhcpv6='server'
 uci set dhcp.lan.ra='server'
 uci set dhcp.lan.ra_management='1'
 
-# firewall: WAN'da NAT, flow offload açık
+# firewall: NAT on WAN, flow offload enabled
 uci set firewall.@zone[1].masq='1'
 uci set firewall.@zone[1].mtu_fix='1'
 uci set firewall.@defaults[0].flow_offloading='1'
@@ -66,31 +69,31 @@ uci commit
 /etc/init.d/firewall restart
 ```
 
-Sonrasında:
+Afterwards:
 
-- AP'nin WAN'ı ana router'dan bir IP alır (`192.168.1.x`)
-- AP'nin LAN'ı `192.168.2.1` olur
-- Kablosuz istemciler `192.168.2.x` alır
-- WED + hardware flow offload aktif
+- the AP's WAN gets an IP from the main router (`192.168.1.x`)
+- the AP's LAN becomes `192.168.2.1`
+- wireless clients get `192.168.2.x`
+- WED + hardware flow offload are active
 
-### Doğrulama
+### Verification
 
-Kablosuz bir istemciden:
+From a wireless client:
 
 ```sh
 iperf3 -c 192.168.2.1 -R -t 30 -P 5
 ```
 
-`-R` önemli: reverse modda AP gönderiyor, yani **download** yönü ölçülüyor. Bu
-WED yolunu test eden yön.
+`-R` matters: in reverse mode the AP sends, so the **download** direction is
+measured. That is the direction that exercises the WED path.
 
-`~850 Mbps` görmelisiniz. Şu iki kontrol de işe yarar:
+You should see `~850 Mbps`. These two checks help too:
 
 ```sh
-# flow offload gerçekten aktif mi
+# is flow offload really active
 tc filter show dev eth0 ingress
 
-# NPU hâlâ çalışıyor mu
+# is the NPU still running
 dmesg | grep -c 'NPU CORE'
 ```
 
@@ -98,11 +101,11 @@ dmesg | grep -c 'NPU CORE'
 
 ## mDNS reflector
 
-Router mode'a geçince istemciler ayrı subnet'e düşüyor ve AirPrint, AirPlay,
-Chromecast, HomeKit gibi şeyler kablosuzdan kabloluya çalışmıyor — multicast
-subnet sınırını geçmiyor.
+Once you move to router mode, clients land on a separate subnet and AirPrint,
+AirPlay, Chromecast and HomeKit stop working from wireless to wired — multicast
+does not cross the subnet boundary.
 
-Bu fork'ta `avahi` reflector kurulu ve hazır:
+This fork ships `avahi` as a reflector, ready to go:
 
 ```ini
 [reflector]
@@ -110,46 +113,47 @@ enable-reflector=yes
 reflect-ipv4=yes
 ```
 
-İlk boot'ta `95-enable-avahi` script'i servisi aktive ediyor. Elle bir şey
-yapmanız gerekmiyor.
+The `95-enable-avahi` script enables the service on first boot. You do not have to
+do anything manually.
 
-Kontrol:
+Check:
 
 ```sh
 avahi-browse -art | head -40
 logread | grep -i avahi
 ```
 
-Çalışmıyorsa ilk bakılacak yer **üstteki router**. AP'nin WAN'ının takılı
-olduğu portta multicast'i filtreliyorsa reflector da bir şey yapamaz.
+If it does not work, the first place to look is the **upstream router**. If it
+filters multicast on the port the AP's WAN is plugged into, the reflector cannot
+do anything either.
 
 ---
 
-## Geri dönüş
+## Going back
 
-Router mode'dan dumb AP'ye dönmek isterseniz:
+To go from router mode back to a dumb AP:
 
 ```sh
-uci set network.lan.proto='dhcp'      # ya da ana router'ın dışında bir static IP
-uci delete network.wan                 # WAN portunu bridge'e ekleyin veya boşta bırakın
+uci set network.lan.proto='dhcp'      # or a static IP outside the main router's subnet
+uci delete network.wan                 # add the WAN port to the bridge, or leave it unused
 uci set dhcp.lan.ignore='1'
 uci commit network; uci commit dhcp
 /etc/init.d/network restart
 ```
 
-Ya da `sysupgrade -n` ile temiz bir kurulum yapıp `files/etc/rc.local`'un ilk
-boot varsayılanlarını uygulamasına izin verin.
+Or do a clean `sysupgrade -n` and let `files/etc/rc.local` apply the first-boot
+defaults.
 
 ---
 
-## Hangisini seçmeli
+## Which to choose
 
-**Router mode**, eğer:
-- ~850 Mbps istiyorsanız
-- Çift NAT sizin için sorun değilse
-- mDNS reflector yeterliyse (AirPrint/Chromecast çoğu durumda çalışır)
+**Router mode**, if:
+- you want ~850 Mbps
+- double NAT is fine for you
+- the mDNS reflector is good enough (AirPrint/Chromecast work in most cases)
 
-**Dumb AP**, eğer:
-- Tek subnet, tek DHCP istiyorsanız
-- Ana router'ın firewall'ı/QoS'u tüm cihazları kapsasın istiyorsanız
-- ~500 Mbps yeterliyse
+**Dumb AP**, if:
+- you want one subnet and one DHCP
+- the main router's firewall/QoS should cover every device
+- ~500 Mbps is enough
