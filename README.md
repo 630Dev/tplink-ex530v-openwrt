@@ -21,7 +21,8 @@ Dört şey. Fazlası yok.
 | 1 | `bridger`, `2026.09.18~2a2d1261` sürümüne pinlendi | Upstream ağacı `2026-03-23` getiriyor. O sürüm kernel 6.18'de tc hardware counter'larını okuyamıyor — handle ile `GETTFILTER` `ENOENT` dönüyor. Flow'lar saniyede bir silinip yeniden kuruluyordu. |
 | 2 | mDNS reflector (`avahi`, `umdns`) imaja gömüldü, config hazır | Router mode istemcileri ikinci bir subnet'e atıyor; bu da AirPrint, AirPlay, Chromecast ve HomeKit discovery'yi bozuyor. Reflector bunu geri getiriyor. |
 | 3 | Teşhis ve tooling paketleri imaja girdi | `tc`, `tcpdump`, `ethtool`, `mtr`, `htop`, `nano`, `screen`, `tmux`, `dig`, `arp-scan` ve storage araçları. Router mode'daki bir cihazı feed olmadan debug edebilmek için. |
-| 4 | Build dokümanı baştan yazıldı | `docs/BUILD.md`. Yolda bizi yanlış yere yönlendiren üç ortam sorununu anlatıyor. |
+| 4 | USB tethering desteği | Android (RNDIS/NCM) ve iPhone (ipheth) telefonlar USB'ye takılınca `usb0` üzerinden otomatik WAN olur. Kablolu WAN'a göre öncelikli, çıkarınca geri döner. |
+| 5 | Build dokümanı baştan yazıldı | `docs/BUILD.md`. Yolda bizi yanlış yere yönlendiren üç ortam sorununu anlatıyor. |
 
 Detaylı gerekçeler: [`docs/OUR-CHANGES.md`](docs/OUR-CHANGES.md).
 
@@ -44,6 +45,8 @@ files/                         ilk boot varsayılanları, ağaç köküne kopyal
   etc/board.d/02_network       upstream
   etc/hotplug.d/net/30-ex530v-flowtable   upstream
   etc/uci-defaults/90-ex530v-wed          upstream
+  etc/uci-defaults/96-usb-tethering        USB tethering WAN'ı (bu fork)
+  etc/hotplug.d/net/40-usb-tethering       telefon takılınca ifup (bu fork)
   www/luci-static/.../25_storage.js       upstream
 target/linux/airoha/dts/
   en7523-tplink_ex530v_v1.dts  upstream DTS — DEĞİŞMEDİ
@@ -52,6 +55,7 @@ docs/
   BUILD.md                     build rehberi + tuzaklar
   TESTING.md                   gerçek donanımda ölçülenler
   ROUTER-MODE.md               dumb AP vs router mode, config'lerle
+  USB-TETHERING.md             telefon internetini USB'den yansıtma
 ```
 
 Base tree bu repoda **yok**. Bu bir overlay repo — upstream ile aynı mantık.

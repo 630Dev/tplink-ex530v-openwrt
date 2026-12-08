@@ -5,6 +5,36 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
 
 ---
 
+## 2026-12-08
+
+### Eklendi
+- **USB tethering**: telefonu USB ile bağlayınca internetini yansıtma
+  - Android: `kmod-usb-net-rndis`, `kmod-usb-net-cdc-ncm`,
+    `kmod-usb-net-cdc-ether`
+  - iPhone: `kmod-usb-net-ipheth` + `usbmuxd` + `libimobiledevice-utils`
+  - `files/etc/uci-defaults/96-usb-tethering`: `usb0` üzerinde DHCP client
+    (`usbwan`, metric 10), kablolu `wan` metric 20'ye düşürülür, firewall `wan`
+    zone'una eklenir
+  - `files/etc/hotplug.d/net/40-usb-tethering`: `usb0` gelince `ifup`,
+    çıkınca `ifdown`
+  - `docs/USB-TETHERING.md`: kullanım, kontrol komutları, sorun giderme
+- `kmod-usb-acm`, `libimobiledevice`, `libusb-1.0`, `libusbmuxd` bağımlılıkları
+
+### Notlar
+- Bu modüller kernel sürümüne bağlı olduğu için imaja **derlenmeleri** gerekiyor;
+  çalışırken `apk add` ile kurulamıyor (bu target için paket deposu yok).
+- `usbmuxd` boot'ta `S94usbmuxd` ile otomatik başlıyor; iPhone'un bilgisayarı
+  güvenilir sayması buna bağlı.
+
+### Ölçümler (bu build)
+- Kablolu: ~900 Mbps
+- Wi-Fi upload: 519 Mbps, CPU %5–7 (spec: ~464 Mbps, %6)
+- Wi-Fi download, router mode: ~850–860 Mbps
+- Wi-Fi download, dumb AP: ~500 Mbps
+- NPU: OpenNPU v8.0.0_KITE, 4/4 core self-test ok
+
+---
+
 ## 2026-12-06
 
 ### Eklendi

@@ -1,0 +1,47 @@
+#!/bin/sh
+# USB tethering (Android RNDIS/CDC-NCM, iPhone ipheth).
+#
+# Phones expose a USB Ethernet netdev (normally usb0). This adds a DHCP
+# client on it and makes it the preferred WAN while the cable is plugged in,
+# falling back to the wired WAN when it disappears.
+
+[ -x /sbin/uci ] || exit 0
+
+# 1. usbwan interface (DHCP client on usb0)
+if ! uci -q get network.usbwan >/dev/null; then
+	uci set network.usbwan='interface'
+	uci set network.usbwan.proto='dhcp'
+	uci set network.usbwan.device='usb0'
+	uci set network.usbwan.metric='10'
+	uci set network.usbwan.peerdns='1'
+	uci set network.usbwan.defaultroute='1'
+	uci commit network
+fi
+
+# 2. give the wired WAN a higher metric (lower priority) than USB
+if uci -q get network.wan >/dev/null; then
+	if [ "$(uci -q get network.wan.metric)" != "20" ]; then
+		uci set network.wan.metric='20'
+		uci commit network
+	fi
+fi
+
+# 3. place usbwan in the "wan" firewall zone so it gets masqueraded
+z=0
+while [ "$(uci -q get firewall.@zone[$z])" = "zone" ]; do
+	if [ "$(uci -q get firewall.@zone[$z].name)" = "wan" ]; then
+		nets="$(uci -q get firewall.@zone[$z].network)"
+		case " $nets " in
+		*" usbwan "*)
+			;;
+		*)
+			uci set firewall.@zone[$z].network="${nets:+$nets }usbwan"
+			uci commit firewall
+			;;
+		esac
+		break
+	fi
+	z=$((z + 1))
+done
+
+exit 0

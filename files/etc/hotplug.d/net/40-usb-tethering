@@ -1,0 +1,32 @@
+#!/bin/sh
+# Bring the USB-tethering WAN up when a phone's USB netdev appears,
+# and down when it is unplugged.
+#
+# usb0 is what kmod-usb-net-rndis (_Android_), -cdc-ncm, -cdc-ether and
+# -ipheth (iPhone) all name their netdev.
+
+[ -x /sbin/ifup ] || exit 0
+
+case "$ACTION" in
+add | remove) ;;
+*) exit 0 ;;
+esac
+
+case "$INTERFACE" in
+usb[0-9]*) ;;
+*) exit 0 ;;
+esac
+
+logger -t usb-tethering "$ACTION $INTERFACE"
+
+case "$ACTION" in
+add)
+	# give the device node a moment to settle before netifd grabs it
+	( sleep 2; /sbin/ifup usbwan ) &
+	;;
+remove)
+	/sbin/ifdown usbwan
+	;;
+esac
+
+exit 0
