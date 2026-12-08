@@ -10,6 +10,15 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
 ## 2026-12-08
 
 ### Eklendi
+- **Operatör IPTV dokümanı** (`docs/IPTV.md`): Tivibu (VLAN 55) ve Superonline
+  TV+ (VLAN 103) WAN fiberinde etiketli geliyor ve set-top box'a tek bir LAN
+  soketinden etiketisiz verilmesi gerekiyor. EX530v'de bu **kernel yaması
+  gerektirmeyen switch seviyesinde bir VLAN köprüsü** — MT7530 DSA sürücüsü
+  `vlan_filtering` uyguluyor, `/etc/config/network` içindeki `bridge-vlan`
+  yeterli. EX20v referans portu kernel yaması + debugfs düğmesi gerektiriyordu
+  çünkü EN7528'de DSA switch yok.
+- `ip-bridge` paketi; VLAN üyeliğini görmek ve ayarlamak için kullanılan
+  `bridge` aracı bununla geliyor.
 - **LuCI'de HTTPS**: `px5g-mbedtls` artık imajda, böylece `uhttpd`'nin init
   script'i ilk boot'ta `/etc/uhttpd.crt` ve `/etc/uhttpd.key` üretebiliyor.
   Şimdiye kadar bunlar olmadan açılıyordu ve 443 portu bağlantıyı reddediyordu.
@@ -17,8 +26,14 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
   PEM bir çift üretiyor, ttyd'yi buraya yönlendiriyor ve `ssl=1` yapıyor.
   LuCI'nin terminal sayfası iframe adresini ttyd'nin `ssl` ayarından kuruyor;
   `https://` bir sayfada `http://` iframe mixed content olarak bloklanıyordu —
-  boş Terminal sayfasının sebebi buydu. Tarayıcı 7681 portundaki self-signed
-  sertifika için bir kerelik uyarı gösteriyor.
+  boş Terminal sayfasının sebebi buydu.
+- Sertifikalar artık LAN adresiyle eşleşen bir `subjectAltName` taşıyor. Güncel
+  tarayıcılar `CN` alanını yok sayıyor ve iframe içindeki Chromium "yine de
+  devam et" butonu göstermiyor. Tekrarlanan SAN girdisi hiç olmamasından kötü:
+  Firefox `MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT` veriyor ve bu hatanın hiçbir
+  şekilde geçersiz kılınmasına izin vermiyor. Adres başına bir SAN, LAN adresi
+  bir kez, critical EKU yok. `https://<ip>:7681` adresinde sertifikayı bir kez
+  kabul edin, Terminal sekmesi çalışır.
 - `openwrt/patches/ttyd-110-run-libuv-loop-directly.patch`: libwebsockets 5.1
   ile ttyd 1.7.7 `Listening on port: 7681` yazıp `exit 0` yapıyor, LuCI bunu
   "connection refused" olarak gösteriyor. `lws_service()` foreign libuv loop

@@ -10,6 +10,15 @@ Newest first. No version numbers — this is an overlay repo applied on top of
 ## 2026-12-08
 
 ### Added
+- **Carrier IPTV docs** (`docs/IPTV.md`): Tivibu (VLAN 55) and Superonline TV+
+  (VLAN 103) arrive tagged on the WAN fibre and must be handed untagged to the
+  set-top box on one LAN socket. On the EX530v this is a **switch-level VLAN
+  bridge with no kernel patch** — the MT7530 DSA driver already implements
+  `vlan_filtering`, so `bridge-vlan` in `/etc/config/network` is enough. The
+  EX20v reference port needed a kernel patch plus a debugfs knob because its
+  EN7528 has no DSA switch.
+- `ip-bridge` package, required for the `bridge` tool used to inspect and set
+  VLAN membership.
 - **HTTPS on LuCI**: `px5g-mbedtls` is now in the image, so `uhttpd`'s init
   script can generate `/etc/uhttpd.crt` and `/etc/uhttpd.key` on first boot.
   Until now it started without them and port 443 refused connections.
@@ -17,8 +26,14 @@ Newest first. No version numbers — this is an overlay repo applied on top of
   with `px5g`, points ttyd at it and sets `ssl=1`. LuCI's terminal page builds
   its iframe URL from ttyd's `ssl` option, so an `http://` iframe on an
   `https://` page was being blocked as mixed content — that was the blank
-  Terminal page. The browser shows a one-time warning for the self-signed
-  certificate on port 7681.
+  Terminal page.
+- The certificates now carry a matching `subjectAltName` for the LAN address.
+  `CN` alone is ignored by current browsers, and Chromium inside an iframe has
+  no "proceed anyway" button. Duplicate SAN entries are worse than none:
+  Firefox answers `MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT`, which cannot be
+  overridden at all. One SAN per address, LAN address once, no critical EKU.
+  Accept the certificate once on `https://<ip>:7681` and the Terminal tab
+  works.
 - `openwrt/patches/ttyd-110-run-libuv-loop-directly.patch`: with
   libwebsockets 5.1, ttyd 1.7.7 prints `Listening on port: 7681` and exits 0,
   which LuCI reports as "connection refused". `lws_service()` only runs one

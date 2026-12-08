@@ -260,8 +260,36 @@ empty.
 
 Fix: `files/etc/uci-defaults/97-ttyd-ssl` generates a PEM pair with `px5g`
 (`-der` omitted, so PEM rather than uhttpd's DER), points ttyd at it and sets
-`ssl=1`. LuCI then emits an `https://…:7681` iframe. The browser shows a
-one-time certificate warning on port 7681 — expected for a self-signed cert.
+`ssl=1`. LuCI then emits an `https://…:7681` iframe.
+
+### The certificate must have a usable SAN
+
+This is the part that costs an afternoon if you get it wrong. Browsers do not
+care about `CN` any more; they only look at `subjectAltName`. And Chromium
+inside an **iframe** offers no "proceed anyway" button, so a certificate the
+browser dislikes turns the Terminal tab into an error page with no way out.
+
+Three attempts, in order:
+
+| Attempt | Result |
+|---|---|
+| no SAN at all (px5g without `-addext`) | Chromium refuses; Firefox offers a temporary exception only on top-level navigation |
+| SAN, but the LAN IP listed twice | Firefox: `MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT` — this error family has **no** override button |
+| one SAN per address, LAN IP once, no EKU | accepted by Edge and Firefox after one click |
+
+`px5g` takes only **one entry per `-addext`** (`give one subjectAltName entry
+per -addext`) but repeated flags accumulate, so the clean way is one flag per
+address. It also marks `extendedKeyUsage` as `critical`; a plain TLS server
+does not need EKU at all, and the critical flag adds a second way to be
+rejected.
+
+Both certificates are regenerated when `network.lan.ipaddr` changes (a stamp
+file holds the address they were built for), so the SAN keeps matching whatever
+address the user browses to.
+
+**One-time step per browser:** open `https://<lan-ip>:7681`, accept the
+certificate once. After that the Terminal tab loads silently, because the
+iframe is the same origin.
 
 ### Why ttyd exited at once (upstream bug)
 

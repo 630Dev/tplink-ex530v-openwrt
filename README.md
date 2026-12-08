@@ -58,6 +58,7 @@ docs/
   TESTING.md                   measured on real hardware
   ROUTER-MODE.md               dumb AP vs router mode, with configs
   USB-TETHERING.md             share a phone's internet over USB
+  IPTV.md                      carrier IPTV (Tivibu / TV+) switch-level bridge
   u-boot.md                    vendor U-Boot: slots, image header, boot flags
   wifi-offload.md              Wi-Fi datapath (PPE/WDMA/WED) and NPU bring-up
 assets/

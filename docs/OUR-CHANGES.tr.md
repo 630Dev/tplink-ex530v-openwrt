@@ -241,8 +241,37 @@ ve sayfa boş kalıyor.
 Çözüm: `files/etc/uci-defaults/97-ttyd-ssl`, `px5g` ile PEM bir çift üretiyor
 (`-der` verilmiyor, böylece uhttpd'nin DER'inin aksine PEM oluyor), ttyd'yi
 buraya yönlendiriyor ve `ssl=1` yapıyor. LuCI artık `https://…:7681` iframe'i
-kuruyor. Tarayıcı 7681 portunda bir kerelik sertifika uyarısı gösteriyor —
-self-signed sertifikada normal.
+kuruyor.
+
+### Sertifikanın kullanılabilir bir SAN'ı olmalı
+
+Yanlış yapılırsa bir öğleden sonraya mal olan kısım burası. Tarayıcılar artık
+`CN` alanına bakmıyor, yalnızca `subjectAltName`'e bakıyor. Üstelik **iframe**
+içindeki Chromium "yine de devam et" butonu göstermiyor; tarayıcının
+sevmediği bir sertifika, Terminal sekmesini çıkışı olmayan bir hata sayfasına
+çeviriyor.
+
+Sırayla üç deneme:
+
+| Deneme | Sonuç |
+|---|---|
+| hiç SAN yok (`px5g` `-addext` olmadan) | Chromium reddediyor; Firefox yalnızca üst düzey gezinmede geçici izin veriyor |
+| SAN var, ama LAN IP iki kez yazılmış | Firefox: `MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT` — bu hata ailesinde **hiç** izin butonu yok |
+| adres başına bir SAN, LAN IP bir kez, EKU yok | Edge ve Firefox tek tıkla kabul ediyor |
+
+`px5g` bir `-addext` içinde **tek girdi** kabul ediyor (`give one
+subjectAltName entry per -addext`), ama tekrarlanan flag'ler birikiyor; temiz
+yol, adres başına bir flag vermek. Ayrıca `extendedKeyUsage` alanını `critical`
+olarak işaretliyor; düz bir TLS sunucusu EKU'ya hiç ihtiyaç duymuyor ve critical
+bayrağı reddedilmek için ikinci bir yol daha açıyor.
+
+İki sertifika da `network.lan.ipaddr` değiştiğinde yeniden üretiliyor (hangi
+adres için üretildiğini bir damga dosyası tutuyor), böylece SAN kullanıcının
+girdiği adresle eşleşmeye devam ediyor.
+
+**Tarayıcı başına tek seferlik adım:** `https://<lan-ip>:7681` adresini aç,
+sertifikayı bir kez kabul et. Sonrasında Terminal sekmesi sessizce yükleniyor,
+çünkü iframe aynı origin'de.
 
 ### ttyd neden hemen kapanıyordu (upstream bug)
 
