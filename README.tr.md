@@ -5,7 +5,8 @@
 [laserbirdx/tplink-ex530v-openwrt](https://github.com/laserbirdx/tplink-ex530v-openwrt)
 üzerine kurulu bir fork. Upstream portu olduğu gibi koruyor, üzerine birkaç şey
 ekliyor: güncel bir `bridger` pin'i, alt ağlar arası mDNS reflector, teşhis
-araçları ve epey zaman kaybettiren tuzakları anlatan yeni bir build dokümanı.
+araçları, USB tethering, çalışan HTTPS ve Terminal, operatör IPTV'si ve epey
+zaman kaybettiren tuzakları anlatan yeni bir build dokümanı.
 
 Upstream'in hiçbir dosyası yeniden yorumlanmadı, hiçbir davranışı değiştirilmedi.
 
@@ -16,17 +17,38 @@ Upstream'in hiçbir dosyası yeniden yorumlanmadı, hiçbir davranışı değiş
 
 ## Bu fork ne yapıyor
 
-Dört şey. Fazlası yok.
-
 | # | Değişiklik | Sebep |
 |---|-----------|-------|
 | 1 | `bridger`, `2026.09.18~2a2d1261` sürümüne pinlendi | Upstream ağacı `2026-03-23` getiriyor. O sürüm kernel 6.18'de tc hardware counter'larını okuyamıyor — handle ile `GETTFILTER` `ENOENT` dönüyor. Flow'lar saniyede bir silinip yeniden kuruluyordu. |
 | 2 | mDNS reflector (`avahi`, `umdns`) imaja gömüldü, config hazır | Router mode istemcileri ikinci bir subnet'e atıyor; bu da AirPrint, AirPlay, Chromecast ve HomeKit discovery'yi bozuyor. Reflector bunu geri getiriyor. |
-| 3 | Teşhis ve tooling paketleri imaja girdi | `tc`, `tcpdump`, `ethtool`, `mtr`, `htop`, `nano`, `screen`, `tmux`, `dig`, `arp-scan` ve storage araçları. Router mode'daki bir cihazı feed olmadan debug edebilmek için. |
+| 3 | Teşhis ve tooling paketleri imaja girdi | `tc`, `tcpdump`, `ethtool`, `mtr`, `htop`, `nano`, `screen`, `tmux`, `dig`, `arp-scan`, `bridge` ve storage araçları. Router mode'daki bir cihazı feed olmadan debug edebilmek için. |
 | 4 | USB tethering desteği | Android (RNDIS/NCM) ve iPhone (ipheth) telefonlar USB'ye takılınca `usb0` üzerinden otomatik WAN olur. Kablolu WAN'a göre öncelikli, çıkarınca geri döner. |
-| 5 | Build dokümanı baştan yazıldı | `docs/BUILD.tr.md`. Yolda bizi yanlış yere yönlendiren üç ortam sorununu anlatıyor. |
+| 5 | HTTPS kutudan çıktığı gibi çalışıyor | `px5g-mbedtls` ilk boot'ta uhttpd sertifikasını üretiyor. Stok imaj 443'ü dinliyordu ama sertifika hiç oluşmadığı için port bağlantıyı reddediyordu. Sertifikalarda eşleşen `subjectAltName` var, çünkü tarayıcılar `CN` alanını yok sayıyor ve iframe içindeki Chromium SAN'sız sertifikayı geçmesine izin vermiyor. |
+| 6 | LuCI Terminal çalışıyor | `ttyd`, libwebsockets 5.1 ile açılır açılmaz kapanıyordu (tek satırlık upstream bug) ve iframe'i `https://` sayfada `http://` olduğu için mixed content olarak bloklanıyordu. İkisi de düzeltildi. |
+| 7 | Yerel `.apk` yükleme çalışıyor | LuCI'nin "Upload Package" özelliği yerel paketleri `UNTRUSTED signature` diye reddediyordu. |
+| 8 | Operatör IPTV'si, tek komut | `iptv-apply tivibu` / `tvplus`, Tivibu (VLAN 55) veya Superonline TV+ (VLAN 103) için switch seviyesinde VLAN köprüsü kuruyor; kernel yaması yok. `docs/IPTV.tr.md`. |
+| 9 | Build dokümanı baştan yazıldı | `docs/BUILD.tr.md`. Yolda bizi yanlış yere yönlendiren üç ortam sorununu anlatıyor. |
 
 Detaylı gerekçeler: [`docs/OUR-CHANGES.tr.md`](docs/OUR-CHANGES.tr.md).
+
+---
+
+## Hızlı başlangıç
+
+```sh
+# LuCI, HTTPS uzerinden (self-signed sertifikayi bir kez kabul edin)
+https://192.168.1.1
+
+# Terminal sekmesi kendi sertifikasini ayri kabul etmek istiyor:
+https://192.168.1.1:7681
+
+# telefonu WAN yapmak: takin ve tethering'i acin
+# operator IPTV'si (Tivibu / Superonline TV+):
+iptv-apply tivibu lan3
+iptv-apply tvplus lan3
+iptv-apply status
+iptv-apply off
+```
 
 ---
 
@@ -42,13 +64,18 @@ openwrt/
 files/                         ilk boot varsayılanları, ağaç köküne kopyalanır
   etc/avahi/avahi-daemon.conf  mDNS reflector config (bu fork)
   etc/uci-defaults/95-enable-avahi   ilk boot'ta avahi'yi aktive eder (bu fork)
+  etc/uci-defaults/96-usb-tethering  USB tethering WAN'ı (bu fork)
+  etc/uci-defaults/97-ttyd-ssl       ttyd sertifikası + ssl=1 (bu fork)
+  etc/uci-defaults/98-iptv-reapply   reset sonrası IPTV profilini geri yükler (bu fork)
+  etc/hotplug.d/net/40-usb-tethering telefon takılınca ifup (bu fork)
+  etc/config/iptv              IPTV profil deposu, varsayılan 'none' (bu fork)
+  usr/sbin/iptv-apply          tivibu / tvplus / off / status (bu fork)
+  usr/libexec/package-manager-call   imzasız .apk yüklemeye izin verir (bu fork)
   etc/modules.conf             options mt7915e wed_enable=1 (upstream)
   etc/rc.local                 upstream ilk boot varsayılanları
   etc/board.d/02_network       upstream
   etc/hotplug.d/net/30-ex530v-flowtable   upstream
   etc/uci-defaults/90-ex530v-wed          upstream
-  etc/uci-defaults/96-usb-tethering        USB tethering WAN'ı (bu fork)
-  etc/hotplug.d/net/40-usb-tethering       telefon takılınca ifup (bu fork)
   www/luci-static/.../25_storage.js       upstream
 target/linux/airoha/dts/
   en7523-tplink_ex530v_v1.dts  upstream DTS — DEĞİŞMEDİ

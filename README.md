@@ -5,7 +5,8 @@
 A fork of [laserbirdx/tplink-ex530v-openwrt](https://github.com/laserbirdx/tplink-ex530v-openwrt).
 It keeps the upstream port intact and adds a few things on top: an up-to-date
 `bridger` pin, an mDNS reflector across subnets, diagnostic tooling, USB
-tethering, and a rewritten build guide covering the traps that cost real time.
+tethering, working HTTPS and Terminal, carrier IPTV, and a rewritten build guide
+covering the traps that cost real time.
 
 No upstream file has been reinterpreted; no upstream behaviour has been changed.
 
@@ -16,17 +17,38 @@ No upstream file has been reinterpreted; no upstream behaviour has been changed.
 
 ## What this fork does
 
-Five things. Nothing more.
-
 | # | Change | Why |
 |---|--------|-----|
 | 1 | `bridger` pinned to `2026.09.18~2a2d1261` | Upstream ships `2026-03-23`. That version cannot read tc hardware counters on kernel 6.18 — by-handle `GETTFILTER` returns `ENOENT`. Flows were deleted and re-created every second. |
 | 2 | mDNS reflector (`avahi`, `umdns`) baked in, preconfigured | Router mode puts clients on a second subnet, which breaks AirPrint, AirPlay, Chromecast and HomeKit discovery. The reflector restores it. |
-| 3 | Diagnostics and tooling added to the image | `tc`, `tcpdump`, `ethtool`, `mtr`, `htop`, `nano`, `screen`, `tmux`, `dig`, `arp-scan` and storage tools, so a router-mode device can be debugged without a package feed. |
+| 3 | Diagnostics and tooling added to the image | `tc`, `tcpdump`, `ethtool`, `mtr`, `htop`, `nano`, `screen`, `tmux`, `dig`, `arp-scan`, `bridge` and storage tools, so a router-mode device can be debugged without a package feed. |
 | 4 | USB tethering | An Android (RNDIS/NCM) or iPhone (ipheth) plugged into USB becomes the WAN automatically via `usb0`. Preferred over the wired WAN, falls back when unplugged. |
-| 5 | Build documentation rewritten | `docs/BUILD.md`. Covers three environment problems that each point somewhere other than the cause. |
+| 5 | HTTPS works out of the box | `px5g-mbedtls` generates the uhttpd certificate on first boot. The stock image listened on 443 but never created a certificate, so the port refused every connection. Certificates carry a matching `subjectAltName`, because browsers ignore `CN` and Chromium will not let you through an iframe without it. |
+| 6 | LuCI Terminal works | `ttyd` exited immediately with libwebsockets 5.1 (single-line upstream bug), and its iframe was `http://` on an `https://` page, so browsers blocked it as mixed content. Both fixed. |
+| 7 | Local `.apk` upload works | LuCI's "Upload Package" rejected locally built packages with `UNTRUSTED signature`. |
+| 8 | Carrier IPTV, one command | `iptv-apply tivibu` / `tvplus` sets up Tivibu (VLAN 55) or Superonline TV+ (VLAN 103) as a switch-level VLAN bridge, with no kernel patch. `docs/IPTV.md`. |
+| 9 | Build documentation rewritten | `docs/BUILD.md`. Covers three environment problems that each point somewhere other than the cause. |
 
 Full reasoning: [`docs/OUR-CHANGES.md`](docs/OUR-CHANGES.md).
+
+---
+
+## Quick start
+
+```sh
+# LuCI over HTTPS (accept the self-signed certificate once)
+https://192.168.1.1
+
+# Terminal tab needs its own certificate accepted once, directly:
+https://192.168.1.1:7681
+
+# phone as WAN: just plug it in and turn tethering on
+# carrier IPTV (Tivibu / Superonline TV+):
+iptv-apply tivibu lan3
+iptv-apply tvplus lan3
+iptv-apply status
+iptv-apply off
+```
 
 ---
 
@@ -42,13 +64,18 @@ openwrt/
 files/                         first-boot defaults, copied to the tree root
   etc/avahi/avahi-daemon.conf  mDNS reflector config (this fork)
   etc/uci-defaults/95-enable-avahi   enables avahi on first boot (this fork)
+  etc/uci-defaults/96-usb-tethering  USB tethering WAN (this fork)
+  etc/uci-defaults/97-ttyd-ssl       ttyd certificate + ssl=1 (this fork)
+  etc/uci-defaults/98-iptv-reapply   restore IPTV profile after reset (this fork)
+  etc/hotplug.d/net/40-usb-tethering ifup when the phone appears (this fork)
+  etc/config/iptv              IPTV profile store, default 'none' (this fork)
+  usr/sbin/iptv-apply          tivibu / tvplus / off / status (this fork)
+  usr/libexec/package-manager-call   allow untrusted .apk upload (this fork)
   etc/modules.conf             options mt7915e wed_enable=1 (upstream)
   etc/rc.local                 upstream first-boot defaults
   etc/board.d/02_network       upstream
   etc/hotplug.d/net/30-ex530v-flowtable   upstream
   etc/uci-defaults/90-ex530v-wed          upstream
-  etc/uci-defaults/96-usb-tethering        USB tethering WAN (this fork)
-  etc/hotplug.d/net/40-usb-tethering       ifup when the phone appears (this fork)
   www/luci-static/.../25_storage.js       upstream
 target/linux/airoha/dts/
   en7523-tplink_ex530v_v1.dts  upstream DTS — UNCHANGED
