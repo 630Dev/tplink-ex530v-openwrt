@@ -1,42 +1,97 @@
 #!/bin/sh
-# EX530v fork: ttyd (LuCI Terminal) over HTTPS.
+# EX530v fork: HTTPS for LuCI (uhttpd) and ttyd, with a usable certificate.
 #
-# LuCI's Terminal page embeds ttyd in an <iframe> and builds the URL as
-#   (ssl ? 'https' : 'http') + '://' + hostname + ':' + port
-# Without SSL on ttyd, that iframe is http:// while LuCI runs on https://,
-# so browsers block it as mixed content and the page stays blank.
+# Why this exists
+# ---------------
+# uhttpd is configured with listen_https but OpenWrt's uhttpd init script only
+# generates /etc/uhttpd.crt when px5g or openssl is present. Neither was in the
+# image, so port 443 refused every connection. px5g-mbedtls is now selected.
 #
-# Fix: give ttyd its own self-signed PEM pair and enable SSL. The browser
-# shows a one-time warning for the certificate on port 7681; accept it.
+# The certificate uhttpd generates by itself only carries
+# subjectAltName=DNS:<commonname>, which never matches an IP address, so every
+# browser flags it. So generate both certificates here, with IP SANs, before
+# uhttpd starts. uhttpd wants DER, ttyd/libwebsockets wants PEM.
 #
-# px5g writes PEM when -der is omitted (uhttpd's own cert is DER, so it
-# cannot be reused here).
+# Two things that must NOT happen, both learned the hard way:
+#   * no duplicate subjectAltName entries - "IP:x" listed twice makes Firefox
+#     fail with MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT, which it refuses to let
+#     the user override (no "Accept the Risk" button at all);
+#   * no critical extendedKeyUsage - px5g marks EKU critical, and there is no
+#     reason to include it for a plain TLS server.
+# A plain self-signed leaf with one matching IP SAN is overridable in both
+# Firefox and Chromium.
+#
+# px5g accepts only ONE subjectAltName per -addext ("give one subjectAltName
+# entry per -addext"); repeated -addext flags accumulate, so each address gets
+# its own flag.
+#
+# One-time per browser: open https://<lan-ip>:7681, click Advanced and accept
+# the certificate once. After that LuCI's Terminal tab (an iframe on the same
+# origin) loads without a warning.
 
 [ -x /usr/sbin/px5g ] || exit 0
-[ -x /usr/bin/ttyd ] || exit 0
 
-CRT=/etc/ttyd.crt
-KEY=/etc/ttyd.key
+lan_ip=$(uci -q get network.lan.ipaddr)
+[ -n "$lan_ip" ] || lan_ip=192.168.1.1
 
-if [ ! -s "$CRT" ] || [ ! -s "$KEY" ]; then
-	/usr/sbin/px5g selfsigned -days 3650 -newkey rsa:2048 \
-		-keyout "$KEY" -out "$CRT" \
-		-subj "/C=TR/ST=NA/L=NA/O=OpenWrt/CN=$(uci -q get network.lan.ipaddr || echo OpenWrt)" \
-		>/dev/null 2>&1 || exit 0
-	chmod 600 "$KEY"
+gen_cert() {
+	# $1=der flag or empty, $2=key out, $3=cert out
+	local der="$1" key="$2" crt="$3"
+
+	# One -addext per address, never repeating the LAN address.
+	local san_args="-addext subjectAltName=IP:$lan_ip"
+	if [ "$lan_ip" != "192.168.1.1" ]; then
+		san_args="$san_args -addext subjectAltName=IP:192.168.1.1"
+	fi
+	if [ "$lan_ip" != "192.168.2.1" ]; then
+		san_args="$san_args -addext subjectAltName=IP:192.168.2.1"
+	fi
+
+	# shellcheck disable=SC2086
+	/usr/sbin/px5g selfsigned $der -days 3650 -newkey rsa:2048 \
+		-keyout "$key" -out "$crt" \
+		-subj "/C=TR/O=OpenWrt/CN=$lan_ip" \
+		$san_args \
+		>/dev/null 2>&1
+}
+
+# ---- uhttpd: DER, used by LuCI on port 443 -------------------------------
+UCRT=/etc/uhttpd.crt
+UKEY=/etc/uhttpd.key
+USTAMP=/etc/uhttpd.crt.addr
+
+if [ ! -s "$UCRT" ] || [ ! -s "$UKEY" ] || [ "$(cat "$USTAMP" 2>/dev/null)" != "$lan_ip" ]; then
+	if gen_cert "-der" "$UKEY" "$UCRT" && [ -s "$UCRT" ]; then
+		chmod 600 "$UKEY"
+		echo "$lan_ip" > "$USTAMP"
+	fi
 fi
 
-[ -s "$CRT" ] && [ -s "$KEY" ] || exit 0
+# ---- ttyd: PEM, used by libwebsockets on port 7681 -----------------------
+[ -x /usr/bin/ttyd ] || exit 0
 
-uci -q get ttyd.@ttyd[0] >/dev/null || {
+TCRT=/etc/ttyd.crt
+TKEY=/etc/ttyd.key
+TSTAMP=/etc/ttyd.crt.addr
+
+if [ ! -s "$TCRT" ] || [ ! -s "$TKEY" ] || [ "$(cat "$TSTAMP" 2>/dev/null)" != "$lan_ip" ]; then
+	if gen_cert "" "$TKEY" "$TCRT" && [ -s "$TCRT" ]; then
+		chmod 600 "$TKEY"
+		echo "$lan_ip" > "$TSTAMP"
+	fi
+fi
+
+[ -s "$TCRT" ] && [ -s "$TKEY" ] || exit 0
+
+uci -q get ttyd.@ttyd[0] >/dev/null 2>&1 || {
 	uci set ttyd.@ttyd[0]=ttyd
 	uci set ttyd.@ttyd[0].interface='@lan'
 	uci set ttyd.@ttyd[0].command='/bin/login'
 }
 
 uci set ttyd.@ttyd[0].ssl='1'
-uci set ttyd.@ttyd[0].ssl_cert="$CRT"
-uci set ttyd.@ttyd[0].ssl_key="$KEY"
+uci set ttyd.@ttyd[0].ssl_cert="$TCRT"
+uci set ttyd.@ttyd[0].ssl_key="$TKEY"
 uci commit ttyd
 
 /etc/init.d/ttyd enable
