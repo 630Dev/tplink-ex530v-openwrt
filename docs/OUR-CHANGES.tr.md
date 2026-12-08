@@ -206,6 +206,74 @@ nedeninden başka bir yere işaret eden hata üretiyor:
 
 ---
 
+## 5. LuCI Terminal: ttyd, HTTPS üzerinden
+
+Stok imajda iki belirti var:
+
+1. LuCI'ye yalnızca HTTP ile erişiliyor — `https://192.168.1.1` bağlantıyı reddediyor.
+2. `Services → Terminal` **"connection refused"** veriyor.
+
+### Eksik sertifika
+
+`uhttpd` yapılandırmasında `listen_https 0.0.0.0:443` var ama `/etc/uhttpd.crt`
+ve `/etc/uhttpd.key` dosyaları yok. `uhttpd`'nin init script'i bu dosyaları
+yalnızca `/usr/sbin/px5g` (veya `/usr/bin/openssl`) varsa üretiyor; ikisi de
+imajda değildi. Yani uhttpd sessizce HTTPS olmadan açılıyordu.
+
+Çözüm: `px5g-mbedtls` artık paket. İlk boot'ta init script `/etc/uhttpd.crt` ve
+`/etc/uhttpd.key` dosyalarını (uhttpd'nin beklediği gibi DER formatında) üretiyor
+ve uhttpd `-C`/`-K` ile açılıyor.
+
+### Terminal neden boş kalıyor
+
+LuCI'nin terminal sayfası ttyd'yi bir iframe içine gömüyor ve adresi şöyle
+kuruyor:
+
+```js
+src: url || ((ssl === '1' ? 'https' : 'http') + '://'
+             + window.location.hostname + ':' + port)
+```
+
+ttyd'nin `ssl` ayarı olmadığı için iframe `http://…:7681` oluyor, LuCI ise
+`https://` üzerinde çalışıyor. Tarayıcı bunu mixed content olarak bloke ediyor
+ve sayfa boş kalıyor.
+
+Çözüm: `files/etc/uci-defaults/97-ttyd-ssl`, `px5g` ile PEM bir çift üretiyor
+(`-der` verilmiyor, böylece uhttpd'nin DER'inin aksine PEM oluyor), ttyd'yi
+buraya yönlendiriyor ve `ssl=1` yapıyor. LuCI artık `https://…:7681` iframe'i
+kuruyor. Tarayıcı 7681 portunda bir kerelik sertifika uyarısı gösteriyor —
+self-signed sertifikada normal.
+
+### ttyd neden hemen kapanıyordu (upstream bug)
+
+`libwebsockets 5.1.0` ile ttyd 1.7.7 `Listening on port: 7681` yazıp anında
+`exit 0` yapıyor. `src/server.c` şunu çağırıyor:
+
+```c
+lws_service(context, 0);
+```
+
+Foreign libuv loop üzerinde lws 5.1 burada bloklamak yerine tek bir döngü turu
+çalıştırıyor, dolayısıyla ttyd doğrudan `lws_context_destroy()`'a düşüyor.
+
+Çözüm: `openwrt/patches/ttyd-110-run-libuv-loop-directly.patch` döngüyü doğrudan
+çalıştırıyor; FreeBSD ports ve upstream ttyd de bunu yapıyor:
+
+```diff
+-  lws_service(context, 0);
++  uv_run(server->loop, UV_RUN_DEFAULT);
+```
+
+Upstream'de `openwrt/packages#31418` olarak kayıtlı; bir PR da var (`#31426`).
+
+### Kullanılmayan yol: reverse proxy
+
+uhttpd altında reverse proxy de mixed content'i çözerdi, ama ttyd'nin WebSocket
+yükseltmesi ek proxy yapılandırması istiyor. ttyd'nin kendi TLS'i daha az
+hareketli parça demek.
+
+---
+
 ## Bilinçli dokunulmayanlar
 
 - `target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts` — upstream, bayt bayt aynı

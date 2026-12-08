@@ -9,7 +9,32 @@ Newest first. No version numbers — this is an overlay repo applied on top of
 
 ## 2026-12-08
 
+### Added
+- **HTTPS on LuCI**: `px5g-mbedtls` is now in the image, so `uhttpd`'s init
+  script can generate `/etc/uhttpd.crt` and `/etc/uhttpd.key` on first boot.
+  Until now it started without them and port 443 refused connections.
+- **ttyd over HTTPS**: `files/etc/uci-defaults/97-ttyd-ssl` creates a PEM pair
+  with `px5g`, points ttyd at it and sets `ssl=1`. LuCI's terminal page builds
+  its iframe URL from ttyd's `ssl` option, so an `http://` iframe on an
+  `https://` page was being blocked as mixed content — that was the blank
+  Terminal page. The browser shows a one-time warning for the self-signed
+  certificate on port 7681.
+- `openwrt/patches/ttyd-110-run-libuv-loop-directly.patch`: with
+  libwebsockets 5.1, ttyd 1.7.7 prints `Listening on port: 7681` and exits 0,
+  which LuCI reports as "connection refused". `lws_service()` only runs one
+  loop turn on a foreign libuv loop, so run `uv_run()` directly instead.
+  Tracked upstream as `openwrt/packages#31418` (PR `#31426`).
+
+### Removed
+- `mesh11sd` and `wpad-mesh-mbedtls` are no longer in the config. 802.11s only
+  works between two OpenWrt nodes, there is no second node to test with, and
+  802.11s cannot interoperate with EasyMesh/Multi-AP (which is what TP-Link
+  speaks). `hostapd-mbedtls` is back.
+
 ### Changed
+- `openwrt/diffconfig` regenerated from the build tree that produced the
+  current image, so it now actually contains the USB tethering and ttyd
+  packages instead of only the original set.
 - Documentation is now English by default. Every document has a Turkish twin
   (`*.tr.md`) and a one-click switcher at the top. That includes
   `docs/u-boot.md` and `docs/wifi-offload.md`.

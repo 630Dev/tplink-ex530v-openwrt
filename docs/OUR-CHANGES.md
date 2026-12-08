@@ -226,6 +226,73 @@ Problems 2 and 3 in particular look like source bugs and are not.
 
 ---
 
+## 6. LuCI Terminal: ttyd over HTTPS
+
+Two symptoms, both visible on the stock image:
+
+1. LuCI is reachable over HTTP only — `https://192.168.1.1` refuses the
+   connection.
+2. `Services → Terminal` shows **"connection refused"**.
+
+### The missing certificate
+
+`uhttpd` is configured with `listen_https 0.0.0.0:443` but
+`/etc/uhttpd.crt` and `/etc/uhttpd.key` do not exist. `uhttpd`'s init script
+only generates them when `/usr/sbin/px5g` (or `/usr/bin/openssl`) is present,
+and neither was in the image. So uhttpd quietly started without HTTPS.
+
+Fix: `px5g-mbedtls` is now a package. On first boot the init script generates
+`/etc/uhttpd.crt` and `/etc/uhttpd.key` (DER, as uhttpd expects) and uhttpd
+starts with `-C`/`-K`.
+
+### Why the Terminal stays blank
+
+LuCI's terminal page embeds ttyd in an iframe and builds the URL as:
+
+```js
+src: url || ((ssl === '1' ? 'https' : 'http') + '://'
+             + window.location.hostname + ':' + port)
+```
+
+With ttyd's `ssl` unset the iframe is `http://…:7681` while LuCI runs on
+`https://`, so the browser blocks it as mixed content and the page renders
+empty.
+
+Fix: `files/etc/uci-defaults/97-ttyd-ssl` generates a PEM pair with `px5g`
+(`-der` omitted, so PEM rather than uhttpd's DER), points ttyd at it and sets
+`ssl=1`. LuCI then emits an `https://…:7681` iframe. The browser shows a
+one-time certificate warning on port 7681 — expected for a self-signed cert.
+
+### Why ttyd exited at once (upstream bug)
+
+With `libwebsockets 5.1.0`, ttyd 1.7.7 prints `Listening on port: 7681` and
+exits 0 immediately. `src/server.c` calls:
+
+```c
+lws_service(context, 0);
+```
+
+On a foreign libuv loop lws 5.1 runs a single loop turn there instead of
+blocking, so ttyd falls straight through to `lws_context_destroy()`.
+
+Fix: `openwrt/patches/ttyd-110-run-libuv-loop-directly.patch` runs the loop
+directly, which is what FreeBSD ports and upstream ttyd do:
+
+```diff
+-  lws_service(context, 0);
++  uv_run(server->loop, UV_RUN_DEFAULT);
+```
+
+Tracked upstream as `openwrt/packages#31418`; a PR exists (`#31426`).
+
+### Not used: reverse proxy
+
+A reverse proxy under uhttpd would also avoid mixed content, but ttyd's
+WebSocket upgrade needs extra proxy configuration. Running ttyd's own TLS is
+fewer moving parts.
+
+---
+
 ## What is deliberately unchanged
 
 - `target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts` — upstream, byte-identical

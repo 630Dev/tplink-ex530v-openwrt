@@ -61,6 +61,18 @@ cp -a <fork>/files .
 cp <fork>/openwrt/diffconfig .config
 ```
 
+**After** `./scripts/feeds install -a` (step 5), apply the package patches:
+
+```bash
+# ttyd: do not exit immediately with libwebsockets 5.1
+cp <fork>/openwrt/patches/ttyd-110-run-libuv-loop-directly.patch \
+   feeds/packages/utils/ttyd/patches/110-run-libuv-loop-directly.patch
+```
+
+This one is easy to forget and its symptom is bad: `Services → Terminal` shows
+**"connection refused"** because ttyd starts, prints `Listening on port: 7681`
+and exits 0 a millisecond later. Details in `docs/OUR-CHANGES.md`.
+
 `airoha-ex530v.diff` contains, relative to upstream:
 
 - image recipe (TP-Link slot B header, NAND sysupgrade tar)

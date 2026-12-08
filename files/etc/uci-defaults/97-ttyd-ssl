@@ -1,0 +1,45 @@
+#!/bin/sh
+# EX530v fork: ttyd (LuCI Terminal) over HTTPS.
+#
+# LuCI's Terminal page embeds ttyd in an <iframe> and builds the URL as
+#   (ssl ? 'https' : 'http') + '://' + hostname + ':' + port
+# Without SSL on ttyd, that iframe is http:// while LuCI runs on https://,
+# so browsers block it as mixed content and the page stays blank.
+#
+# Fix: give ttyd its own self-signed PEM pair and enable SSL. The browser
+# shows a one-time warning for the certificate on port 7681; accept it.
+#
+# px5g writes PEM when -der is omitted (uhttpd's own cert is DER, so it
+# cannot be reused here).
+
+[ -x /usr/sbin/px5g ] || exit 0
+[ -x /usr/bin/ttyd ] || exit 0
+
+CRT=/etc/ttyd.crt
+KEY=/etc/ttyd.key
+
+if [ ! -s "$CRT" ] || [ ! -s "$KEY" ]; then
+	/usr/sbin/px5g selfsigned -days 3650 -newkey rsa:2048 \
+		-keyout "$KEY" -out "$CRT" \
+		-subj "/C=TR/ST=NA/L=NA/O=OpenWrt/CN=$(uci -q get network.lan.ipaddr || echo OpenWrt)" \
+		>/dev/null 2>&1 || exit 0
+	chmod 600 "$KEY"
+fi
+
+[ -s "$CRT" ] && [ -s "$KEY" ] || exit 0
+
+uci -q get ttyd.@ttyd[0] >/dev/null || {
+	uci set ttyd.@ttyd[0]=ttyd
+	uci set ttyd.@ttyd[0].interface='@lan'
+	uci set ttyd.@ttyd[0].command='/bin/login'
+}
+
+uci set ttyd.@ttyd[0].ssl='1'
+uci set ttyd.@ttyd[0].ssl_cert="$CRT"
+uci set ttyd.@ttyd[0].ssl_key="$KEY"
+uci commit ttyd
+
+/etc/init.d/ttyd enable
+/etc/init.d/ttyd restart
+
+exit 0
