@@ -3,9 +3,8 @@
 Aynı donanım, iki farklı rol. Sonuçlar ciddi biçimde farklı, o yüzden hangisini
 istediğinize karar vermeden önce ikisini de bilmeniz gerekiyor.
 
-> **Önemli:** imaj varsayılanı `192.168.1.1` (LAN) + WAN DHCP'dir. Bu dokümanda
-> geçen `192.168.2.0/24` **örnektir** — router mode'a geçerken sizin seçtiğiniz
-> subnet. İmajda tanımlı değildir.
+> **Not:** imaj varsayılan adresi `192.168.1.1`'dir. Bu dokümanda geçen
+> `192.168.2.0/24` **örnektir** — router mode'a geçerken sizin seçtiğiniz subnet.
 
 | | Dumb AP (bridge) | Router mode (NAT + DHCP) |
 |---|---|---|

@@ -10,11 +10,11 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
 ### Düzeltildi
 - Release notlarında ve README'de "imaj varsayılanı LAN = 192.168.2.1" yazıyordu.
   Yanlıştı: imaj `02_network`'ten gelen standart OpenWrt varsayılanıyla
-  **`192.168.1.1`** + WAN DHCP olarak açılıyor. `192.168.2.0/24` router mode'a
-  geçerken kullanıcının seçtiği subnet, imajda tanımlı değil.
-  - `README.md`: "İlk boot varsayılanları" bölümü eklendi
-  - `docs/ROUTER-MODE.md`: başa uyarı kutusu eklendi
-  - v0.1.0 ve v0.2.0 release notları düzeltildi
+  **`192.168.1.1`** olarak açılıyor. `192.168.2.0/24` router mode'a geçerken
+  kullanıcının seçtiği subnet, imajda tanımlı değil.
+  - `README.md` ve iki release notu sadeleştirildi: sadece "varsayılan adres
+    192.168.1.1, gerisini kendiniz ayarlarsınız" yazıyor
+  - `docs/ROUTER-MODE.md`: tek satırlık not — `192.168.2.0/24` örnektir
 
 ### Eklendi
 - **USB tethering**: telefonu USB ile bağlayınca internetini yansıtma

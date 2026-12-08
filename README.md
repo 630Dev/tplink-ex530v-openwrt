@@ -66,24 +66,15 @@ uyguluyorsunuz.
 
 ## İlk boot varsayılanları
 
-Bunlar imaja gömülü, portun `02_network` tanımından geliyor — OpenWrt'nin
-standart varsayılanları:
-
 | | Değer |
 |---|---|
-| **LAN** | `br-lan` = `lan1 lan2 lan3`, **`192.168.1.1`**, DHCP server |
-| **WAN** | `wan` portu, DHCP client |
+| **LAN** | **`192.168.1.1`**, DHCP server |
 | **Login** | `root`, şifresiz |
 | **Wi-Fi** | açık, `EX530v-OpenWrt-2G` / `EX530v-OpenWrt-5G` |
 | **firewall** | flow offloading (software + hardware) açık |
-| **USB tethering** | `usb0` = `usbwan` metric 10, kablolu `wan` metric 20 |
 
-**`192.168.2.1` imajda tanımlı değil.** O, router mode'a geçerken sizin
-`uci` ile kuracağınız bir örnektir; adımlar `docs/ROUTER-MODE.md` içinde.
-
-Cihaz daha ilk boot'ta `192.168.1.1` + WAN DHCP olarak açıldığı için router gibi
-davranır. Ana router'ınız da `192.168.1.0/24` kullanıyorsa çakışmaması için ya
-dumb AP yapın ya da LAN'ı ayrı subnet'e çekin.
+Cihaz ağa bağlı değilken bu adreste açılır; WAN, Wi-Fi ve diğer her şeyi
+kendiniz ayarlarsınız.
 
 ---
 
