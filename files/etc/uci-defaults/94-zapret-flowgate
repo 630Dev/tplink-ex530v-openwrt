@@ -1,0 +1,13 @@
+#!/bin/sh
+# EX530v fork: enable the flowtable gate that zapret needs, and apply it now.
+#
+# The gate lives in an init script (START=18, before firewall's S19) rather than
+# here, because /etc/uci-defaults only runs once: a firewall4 upgrade replaces the
+# template, and something has to put the gate back on the next boot.
+
+[ -x /etc/init.d/zapret-flowgate ] || exit 0
+
+/etc/init.d/zapret-flowgate enable
+/etc/init.d/zapret-flowgate boot
+
+exit 0

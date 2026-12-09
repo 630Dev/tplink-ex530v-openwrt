@@ -1,0 +1,37 @@
+#!/bin/sh /etc/rc.common
+# EX530v fork: let the first packets of every flow reach netfilter so zapret can
+# desync them, then hand the rest to the flowtable so hardware offload still works.
+#
+# Why: fw4 emits  `meta l4proto { tcp, udp } flow offload @ft;`  in the forward
+# chain, and the flowtable itself hooks ingress. Once a flow is offloaded, packets
+# bypass netfilter entirely, so nfqws never sees the TLS ClientHello and desync
+# silently does nothing for forwarded traffic. Locally-originated connections are
+# unaffected, which makes the failure look like "zapret works on the router but
+# not for clients".
+#
+# Adding a conntrack packet-count gate keeps the first N packets on the slow path
+# (zapret's nft queue matches `ct original packets 1-9`) and offloads from packet
+# N+1 onward. Measured on this board: ~725 Mbps instead of ~229 Mbps with offload
+# fully disabled, while the bypass keeps working.
+
+START=18
+STOP=90
+
+T=/usr/share/firewall4/templates/ruleset.uc
+N=9
+
+patch_template() {
+	[ -f "$T" ] || return 0
+	grep -q 'ct original packets gt' "$T" && return 0
+
+	if grep -q 'meta l4proto { tcp, udp } flow offload @ft;' "$T"; then
+		sed -i "s|meta l4proto { tcp, udp } flow offload @ft;|meta l4proto { tcp, udp } ct original packets gt $N flow offload @ft;|" "$T"
+		logger -t zapret-flowgate "gated flowtable offload at $N packets"
+	else
+		logger -t zapret-flowgate "WARNING: flow offload line not found in $T (firewall4 changed?)"
+	fi
+}
+
+start() { patch_template; }
+boot()  { patch_template; }
+stop()  { :; }

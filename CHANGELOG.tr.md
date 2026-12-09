@@ -10,6 +10,16 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
 ## 2026-12-08
 
 ### Eklendi
+- **Zapret için flowtable kapısı** (`files/etc/init.d/zapret-flowgate`,
+  `files/etc/uci-defaults/94-zapret-flowgate`). fw4 bir akışı ilk paketinden
+  itibaren offload ediyor ve flowtable `ingress`'e takılıyor; bu yüzden `nfqws`
+  TLS ClientHello'yu hiç görmüyor ve **forward edilen** trafikte desync hiçbir
+  şey yapmıyor — router'dan atılan `curl` ise çalışmaya devam edip bunu
+  gizliyor. Offload'u kapatmak bypass'ı düzeltiyor ama bu kartı ~863'ten ~229
+  Mbps'ye düşürüyor. Kapı, offload kuralına `ct original packets gt 9` ekliyor:
+  ilk dokuz paket netfilter'dan geçiyor, gerisi offload'a giriyor. Ölçüm: ~700
+  Mbps, bypass çalışıyor. Eski "donanımsal offload'u kapat" tavsiyesinin yerini
+  aldı.
 - **Zapret önkoşulları** (`docs/ZAPRET.md`): imaj artık
   [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt)'un
   ihtiyaç duyduğu her şeyi taşıyor, böylece önceden derlenmiş `arm_cortex-a7`

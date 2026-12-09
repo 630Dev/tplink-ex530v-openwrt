@@ -10,6 +10,15 @@ Newest first. No version numbers — this is an overlay repo applied on top of
 ## 2026-12-08
 
 ### Added
+- **Flowtable gate for zapret** (`files/etc/init.d/zapret-flowgate`,
+  `files/etc/uci-defaults/94-zapret-flowgate`). fw4 offloads a flow from its
+  first packet and the flowtable hooks `ingress`, so `nfqws` never sees the TLS
+  ClientHello and desync does nothing for **forwarded** traffic — while a
+  `curl` from the router keeps working and hides it. Disabling offload fixes the
+  bypass and drops this board from ~863 to ~229 Mbps. The gate adds
+  `ct original packets gt 9` to the offload rule: the first nine packets go
+  through netfilter, the rest is offloaded. Measured: ~700 Mbps with the bypass
+  working. Replaces the old "just turn hardware offload off" advice.
 - **Zapret prerequisites** (`docs/ZAPRET.md`): the image now carries everything
   [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt) needs,
   so the prebuilt `arm_cortex-a7` `.apk` can be installed at runtime. Zapret is

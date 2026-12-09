@@ -110,23 +110,97 @@ nft list ruleset | grep -E 'packets|bytes'
 If `pgrep` is empty, `logread | grep -i zapret` says why — usually a strategy
 syntax error or a missing queue number.
 
+## Flow offload: the failure that looks like "zapret is broken"
+
+This is the trap on this board, and it is worth reading before anything else.
+
+**Symptom:** zapret works when you test *from the router* (`curl` over SSH), but
+clients behind it still get blocked. Or it works for the first request of a page
+and then dies mid-session.
+
+**Cause:** fw4 puts this in the forward chain:
+
+```
+meta l4proto { tcp, udp } flow offload @ft;
+```
+
+and the flowtable itself hooks `ingress`. Once a flow is offloaded, its packets
+leave the normal netfilter path entirely — `nfqws` never receives the TLS
+ClientHello, so there is nothing to desync. Connections originated by the router
+itself do not take the flowtable path, which is why the local test keeps passing
+and hides the problem.
+
+**The usual advice is wrong for this hardware.** Disabling offload does make
+zapret work, but it throws away the whole point of this SoC. Measured here over
+four parallel streams from a wired client:
+
+| Configuration | Throughput | Bypass works |
+|---|---|---|
+| offload on (hw), zapret off | ~863 Mbps | — |
+| offload fully off, zapret on | ~229 Mbps | yes |
+| **gated offload (this fork), zapret on** | **~700 Mbps** | **yes** |
+
+**The fix** is to let the first packets of every connection traverse netfilter,
+then hand the rest to the flowtable. Zapret only needs the handshake; bulk data
+does not need to be inspected. One condition on the offload rule does it:
+
+```
+meta l4proto { tcp, udp } ct original packets gt 9 flow offload @ft;
+```
+
+This fork ships that as `/etc/init.d/zapret-flowgate` (START=18, so it runs
+before `firewall` at S19). It patches the fw4 template idempotently, which means
+it also puts the gate back after a `firewall4` upgrade replaces the template.
+Verify it is in place with:
+
+```sh
+nft list ruleset | grep 'flow add'
+# expect: meta l4proto { tcp, udp } ct original packets > 9 flow add @ft
+```
+
+The number 9 matches zapret's own queue rule (`ct original packets 1-9`). Leave
+both alone unless you know why you are changing them.
+
+If you would rather not gate and do not care about throughput, turning offload
+off entirely is the simple old answer:
+
+```sh
+uci set firewall.@defaults[0].flow_offloading='0'
+uci set firewall.@defaults[0].flow_offloading_hw='0'
+uci commit firewall && /etc/init.d/firewall restart
+```
+
+## A strategy that is known to pass on a Turkish line
+
+Not a universal value, but a useful starting point. `blockcheck.sh` on a Türk
+Telekom fibre line passed this on HTTP, TLS 1.2 and TLS 1.3 at once:
+
+```
+--filter-tcp=80,443 <HOSTLIST> --dpi-desync=fake,split2 --dpi-desync-split-pos=2
+  --dpi-desync-fooling=badseq --dpi-desync-badseq-increment=0
+  --dpi-desync-autottl=-5 --dpi-desync-cutoff=n4 --dpi-desync-repeats=6
+  --new --filter-udp=443 <HOSTLIST_NOAUTO> --dpi-desync=fake
+  --dpi-desync-repeats=6
+  --dpi-desync-fake-quic=/opt/zapret/files/fake/quic_initial_www_google_com.bin
+```
+
+That is the GoodbyeDPI `-5` preset translated: `-f 2 -e 2` → `split2` at
+position 2, `--reverse-frag` → the `fake`+`split2` ordering, `--auto-ttl` →
+`--dpi-desync-autottl=-5`, `--max-payload` → `--dpi-desync-cutoff`. The addition
+is `--dpi-desync-fooling=badseq`, which is the equivalent of GoodbyeDPI's
+`--wrong-seq` and does not depend on hop count, so it survives an ISP changing
+its TTL handling.
+
 ## Caveats
 
 - **Zapret cannot defeat IP-level blocks**, only DPI on the path. Sites blocked
-  by address stay blocked.
+  by address stay blocked. Tell the two apart before blaming the strategy: a
+  blocked address usually hangs at connect, while an active DPI reset answers
+  with a TCP RST within milliseconds. `curl -v` shows which.
 - **Strategies rot.** ISPs change DPI; what works today may stop next month.
   Re-running `blockcheck.sh` is the normal maintenance step.
-- **QUIC/UDP 443** often needs its own strategy (`--filter-udp=443`).
-- **Hardware offload interaction.** With `flow_offloading_hw` enabled, the first
-  packets of a connection may bypass netfilter after the flow is offloaded, so
-  desync stops applying. If zapret seems to work and then stop mid-session,
-  disable hardware offload:
-  ```sh
-  uci set firewall.@defaults[0].flow_offloading_hw='0'
-  uci commit firewall && /etc/init.d/firewall restart
-  ```
-  This costs some throughput. On this SoC software offload
-  (`flow_offloading='1'`, hardware `0`) is the usual compromise.
+- **QUIC/UDP 443** often needs its own strategy (`--filter-udp=443`), which is
+  why it is a separate `--new` block above.
 - **Scope.** This page documents how to run Zapret on this router to get past
   DPI-based censorship. It is a third-party package; upstream support is at
   bol-van/zapret and remittor/zapret-openwrt. Rules that make it illegal in your

@@ -380,20 +380,46 @@ not applied until you do.
   is better installed and updated from its own releases than frozen into an
   image.
 
-### Caveat that will bite
+### The flowtable gate — the part that is actually hard
 
-Hardware flow offload is enabled by default on this build. Once a flow is
-offloaded into the PPE, later packets skip netfilter, so desync stops applying
-mid-connection: Zapret "works" for the first request and then appears to stop.
-If that happens:
+fw4 emits this into the forward chain, and the flowtable hooks `ingress`:
 
-```sh
-uci set firewall.@defaults[0].flow_offloading_hw='0'
-uci commit firewall && /etc/init.d/firewall restart
+```
+meta l4proto { tcp, udp } flow offload @ft;
 ```
 
-Software offload (`flow_offloading='1'`) stays on, which keeps most of the
-throughput on this SoC.
+Once a flow is offloaded its packets leave netfilter, so `nfqws` never sees the
+TLS ClientHello and desync does nothing. Locally-originated connections skip the
+flowtable, so a `curl` from the router keeps working and hides the bug — the
+symptom reads as "zapret works on the router but not for clients".
+
+Disabling offload fixes the bypass and costs this board almost everything:
+measured from a wired client over four parallel streams, ~863 Mbps becomes
+~229 Mbps. Being a networking device whose whole value is that PPE/WED fast path,
+that is the wrong trade.
+
+The fix is a packet-count gate on the offload rule:
+
+```
+meta l4proto { tcp, udp } ct original packets gt 9 flow offload @ft;
+```
+
+The first nine packets traverse netfilter (matching zapret's own
+`ct original packets 1-9`), then the flow is handed to the flowtable and hardware
+offload takes over. Same measurement with the gate: **~700 Mbps**, bypass still
+working.
+
+It ships as `files/etc/init.d/zapret-flowgate` at `START=18`, one step before
+`firewall` at `S19`, and it patches the fw4 template idempotently. That ordering
+matters twice: it must run before fw4 renders the ruleset, and it must exist
+after a `firewall4` upgrade replaces the template. A `uci-defaults` hook
+(`94-zapret-flowgate`) only enables the script — the script itself is what
+re-applies the patch on every boot.
+
+Verified end to end on the device: rebooted, the gate was back, `flags offload`
+was present in the flowtable, `nfqws` was running with three queue rules, and
+both the router-local and the forwarded path returned HTTP 200 for a domain that
+was previously reset by DPI.
 
 ---
 

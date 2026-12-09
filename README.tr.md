@@ -27,7 +27,7 @@ Upstream'in hiçbir dosyası yeniden yorumlanmadı, hiçbir davranışı değiş
 | 6 | LuCI Terminal çalışıyor | `ttyd`, libwebsockets 5.1 ile açılır açılmaz kapanıyordu (tek satırlık upstream bug) ve iframe'i `https://` sayfada `http://` olduğu için mixed content olarak bloklanıyordu. İkisi de düzeltildi. |
 | 7 | Yerel `.apk` yükleme çalışıyor | LuCI'nin "Upload Package" özelliği yerel paketleri `UNTRUSTED signature` diye reddediyordu. |
 | 8 | Operatör IPTV'si, tek komut | `iptv-apply tivibu` / `tvplus`, Tivibu (VLAN 55) veya Superonline TV+ (VLAN 103) için switch seviyesinde VLAN köprüsü kuruyor; kernel yaması yok. `docs/IPTV.tr.md`. |
-| 9 | Zapret DPI atlatma / sansür bypass önkoşulları | Kernel modülleri (`kmod-nft-queue`, `kmod-nfnetlink-queue`) ve userspace lib'leri (`libnetfilter-queue1`, `coreutils`) imajda; böylece önceden derlenmiş `zapret` ve `luci-app-zapret` paketleri çalışırken kurulabiliyor. Bkz. `docs/ZAPRET.tr.md`. |
+| 9 | Zapret DPI atlatma / sansür bypass önkoşulları | Kernel modülleri (`kmod-nft-queue`, `kmod-nfnetlink-queue`) ve userspace lib'leri (`libnetfilter-queue1`, `coreutils`) imajda; böylece önceden derlenmiş `zapret` ve `luci-app-zapret` paketleri çalışırken kurulabiliyor. Ayrıca donanımsal offload'u kullanılabilir tutan bir flowtable kapısı: o olmadan offload edilen akışlar netfilter'ı atlıyor ve bypass LAN istemcileri için sessizce çalışmıyor. Bkz. `docs/ZAPRET.tr.md`. |
 | 10 | Build dokümanı baştan yazıldı | `docs/BUILD.tr.md`. Yolda bizi yanlış yere yönlendiren üç ortam sorununu anlatıyor. |
 
 Detaylı gerekçeler: [`docs/OUR-CHANGES.tr.md`](docs/OUR-CHANGES.tr.md).
@@ -64,10 +64,12 @@ openwrt/
   diffconfig                   release image'ları üretirken kullanılan tam .config
 files/                         ilk boot varsayılanları, ağaç köküne kopyalanır
   etc/avahi/avahi-daemon.conf  mDNS reflector config (bu fork)
+  etc/uci-defaults/94-zapret-flowgate  zapret flowtable kapısını etkinleştirir (bu fork)
   etc/uci-defaults/95-enable-avahi   ilk boot'ta avahi'yi aktive eder (bu fork)
   etc/uci-defaults/96-usb-tethering  USB tethering WAN'ı (bu fork)
   etc/uci-defaults/97-ttyd-ssl       ttyd sertifikası + ssl=1 (bu fork)
   etc/uci-defaults/98-iptv-reapply   reset sonrası IPTV profilini geri yükler (bu fork)
+  etc/init.d/zapret-flowgate   flow offload'u N pakette kapılar (bu fork)
   etc/hotplug.d/net/40-usb-tethering telefon takılınca ifup (bu fork)
   etc/config/iptv              IPTV profil deposu, varsayılan 'none' (bu fork)
   usr/sbin/iptv-apply          tivibu / tvplus / off / status (bu fork)

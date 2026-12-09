@@ -388,20 +388,46 @@ ayarlar uygulanmaz.
   eskiyor), bu yüzden imaja dondurmak yerine kendi release'lerinden kurmak ve
   güncellemek daha doğru.
 
-### Can sıkacak uyarı
+### Asıl zor kısım: flowtable kapısı
 
-Bu derlemede donanımsal akış offload'u varsayılan açık. Bir akış PPE'ye offload
-edildikten sonra sonraki paketler netfilter'ı atlar, dolayısıyla desync
-bağlantının ortasında uygulanmayı bırakır: Zapret ilk istekte "çalışır", sonra
-durmuş gibi görünür. Böyle olursa:
+fw4 bunu forward zincirine koyuyor ve flowtable `ingress`'e takılıyor:
 
-```sh
-uci set firewall.@defaults[0].flow_offloading_hw='0'
-uci commit firewall && /etc/init.d/firewall restart
+```
+meta l4proto { tcp, udp } flow offload @ft;
 ```
 
-Yazılımsal offload (`flow_offloading='1'`) açık kalır; bu SoC'de throughput'ın
-büyük kısmını korur.
+Bir akış offload edilince paketleri netfilter'dan çıkıyor, dolayısıyla `nfqws`
+TLS ClientHello'yu hiç görmüyor ve desync hiçbir şey yapmıyor. Router'ın kendi
+başlattığı bağlantılar flowtable'a girmiyor; bu yüzden router'dan atılan `curl`
+çalışmaya devam edip hatayı gizliyor — belirti "zapret router'da çalışıyor ama
+istemcilerde çalışmıyor" diye okunuyor.
+
+Offload'u kapatmak bypass'ı düzeltiyor ama bu karta neredeyse her şeye mal
+oluyor: kablolu istemciden dört paralel akışla ölçüldüğünde ~863 Mbps, ~229
+Mbps'ye düşüyor. Bütün değeri PPE/WED hızlı yolu olan bir ağ cihazında bu yanlış
+takas.
+
+Çözüm, offload kuralına paket sayısı kapısı koymak:
+
+```
+meta l4proto { tcp, udp } ct original packets gt 9 flow offload @ft;
+```
+
+İlk dokuz paket netfilter'dan geçiyor (zapret'in kendi `ct original packets 1-9`
+kuralıyla eşleşiyor), sonra akış flowtable'a devrediliyor ve donanımsal offload
+devralıyor. Kapıyla aynı ölçüm: **~700 Mbps**, bypass hâlâ çalışıyor.
+
+`files/etc/init.d/zapret-flowgate` olarak `START=18` ile geliyor, yani
+`firewall`'ın `S19`'undan bir adım önce, ve fw4 şablonunu idempotent biçimde
+yamalıyor. Bu sıralama iki kez önemli: fw4 ruleset'i üretmeden önce çalışmalı ve
+`firewall4` güncellemesi şablonu değiştirdikten sonra da var olmalı.
+`uci-defaults` kancası (`94-zapret-flowgate`) yalnızca script'i etkinleştiriyor —
+yamayı her boot'ta yeniden uygulayan şey script'in kendisi.
+
+Cihazda uçtan uca doğrulandı: yeniden başlatıldı, kapı geri geldi, flowtable'da
+`flags offload` vardı, `nfqws` üç kuyruk kuralıyla çalışıyordu ve hem
+router-yerel hem forward yolu, DPI tarafından daha önce sıfırlanan bir alan adı
+için HTTP 200 döndü.
 
 ---
 

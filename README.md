@@ -27,7 +27,7 @@ No upstream file has been reinterpreted; no upstream behaviour has been changed.
 | 6 | LuCI Terminal works | `ttyd` exited immediately with libwebsockets 5.1 (single-line upstream bug), and its iframe was `http://` on an `https://` page, so browsers blocked it as mixed content. Both fixed. |
 | 7 | Local `.apk` upload works | LuCI's "Upload Package" rejected locally built packages with `UNTRUSTED signature`. |
 | 8 | Carrier IPTV, one command | `iptv-apply tivibu` / `tvplus` sets up Tivibu (VLAN 55) or Superonline TV+ (VLAN 103) as a switch-level VLAN bridge, with no kernel patch. `docs/IPTV.md`. |
-| 9 | Zapret DPI bypass / sansür bypass prerequisites | Kernel modules (`kmod-nft-queue`, `kmod-nfnetlink-queue`) and userspace libs (`libnetfilter-queue1`, `coreutils`), so the prebuilt `zapret` and `luci-app-zapret` packages install at runtime. See `docs/ZAPRET.md`. |
+| 9 | Zapret DPI bypass / sansür bypass prerequisites | Kernel modules (`kmod-nft-queue`, `kmod-nfnetlink-queue`) and userspace libs (`libnetfilter-queue1`, `coreutils`), so the prebuilt `zapret` and `luci-app-zapret` packages install at runtime. Plus a flowtable gate that keeps hardware offload usable: without it, offloaded flows skip netfilter and the bypass silently fails for LAN clients. See `docs/ZAPRET.md`. |
 | 10 | Build documentation rewritten | `docs/BUILD.md`. Covers three environment problems that each point somewhere other than the cause. |
 
 Full reasoning: [`docs/OUR-CHANGES.md`](docs/OUR-CHANGES.md).
@@ -64,10 +64,12 @@ openwrt/
   diffconfig                   full .config used to build the release images
 files/                         first-boot defaults, copied to the tree root
   etc/avahi/avahi-daemon.conf  mDNS reflector config (this fork)
+  etc/uci-defaults/94-zapret-flowgate  enable the zapret flowtable gate (this fork)
   etc/uci-defaults/95-enable-avahi   enables avahi on first boot (this fork)
   etc/uci-defaults/96-usb-tethering  USB tethering WAN (this fork)
   etc/uci-defaults/97-ttyd-ssl       ttyd certificate + ssl=1 (this fork)
   etc/uci-defaults/98-iptv-reapply   restore IPTV profile after reset (this fork)
+  etc/init.d/zapret-flowgate   gate flow offload at N packets (this fork)
   etc/hotplug.d/net/40-usb-tethering ifup when the phone appears (this fork)
   etc/config/iptv              IPTV profile store, default 'none' (this fork)
   usr/sbin/iptv-apply          tivibu / tvplus / off / status (this fork)

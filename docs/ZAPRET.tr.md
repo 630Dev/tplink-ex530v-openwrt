@@ -109,23 +109,97 @@ nft list ruleset | grep -E 'packets|bytes'
 `pgrep` boşsa sebebi `logread | grep -i zapret` söyler — genelde strateji
 sözdizimi hatası ya da eksik queue numarası.
 
+## Flow offload: "zapret bozuk" gibi görünen arıza
+
+Bu karttaki tuzak bu ve her şeyden önce okunmalı.
+
+**Belirti:** zapret *router'ın kendisinden* test edince çalışıyor (SSH'tan
+`curl`), ama arkasındaki istemciler hâlâ engelleniyor. Ya da sayfanın ilk
+isteğinde çalışıp oturum ortasında ölüyor.
+
+**Sebep:** fw4 forward zincirine şunu koyuyor:
+
+```
+meta l4proto { tcp, udp } flow offload @ft;
+```
+
+ve flowtable'ın kendisi `ingress`'e takılıyor. Bir akış offload edildiğinde
+paketleri normal netfilter yolundan tamamen çıkıyor — `nfqws` TLS ClientHello'yu
+hiç almıyor, dolayısıyla desync edecek bir şey olmuyor. Router'ın kendi
+başlattığı bağlantılar flowtable yoluna girmiyor; yerel testin geçmeye devam
+etmesi de sorunu gizliyor.
+
+**Alışılmış tavsiye bu donanımda yanlış.** Offload'u kapatmak zapret'i
+çalıştırıyor ama bu SoC'nin bütün amacını çöpe atıyor. Kablolu istemciden dört
+paralel akışla burada ölçülen:
+
+| Yapılandırma | Throughput | Bypass çalışıyor |
+|---|---|---|
+| offload açık (hw), zapret kapalı | ~863 Mbps | — |
+| offload tamamen kapalı, zapret açık | ~229 Mbps | evet |
+| **kapılı offload (bu fork), zapret açık** | **~700 Mbps** | **evet** |
+
+**Çözüm**, her bağlantının ilk paketlerinin netfilter'dan geçmesine izin verip
+gerisini flowtable'a devretmek. Zapret'in yalnızca el sıkışmaya ihtiyacı var;
+toplu verinin denetlenmesi gerekmiyor. Offload kuralına tek bir koşul yetiyor:
+
+```
+meta l4proto { tcp, udp } ct original packets gt 9 flow offload @ft;
+```
+
+Bu fork bunu `/etc/init.d/zapret-flowgate` olarak taşıyor (START=18, yani
+`firewall`'ın S19'undan önce çalışıyor). fw4 şablonunu idempotent biçimde
+yamalıyor; `firewall4` güncellemesi şablonu değiştirse bile kapıyı geri koyuyor.
+Yerinde olduğunu şöyle doğrulayın:
+
+```sh
+nft list ruleset | grep 'flow add'
+# beklenen: meta l4proto { tcp, udp } ct original packets > 9 flow add @ft
+```
+
+9 sayısı zapret'in kendi kuyruk kuralıyla (`ct original packets 1-9`) eşleşiyor.
+Neden değiştirdiğinizi bilmiyorsanız ikisine de dokunmayın.
+
+Kapıyla uğraşmak istemiyorsanız ve throughput umurunuzda değilse, eski basit
+cevap offload'u tamamen kapatmak:
+
+```sh
+uci set firewall.@defaults[0].flow_offloading='0'
+uci set firewall.@defaults[0].flow_offloading_hw='0'
+uci commit firewall && /etc/init.d/firewall restart
+```
+
+## Türk hattında geçtiği bilinen bir strateji
+
+Evrensel bir değer değil, ama iyi bir başlangıç. Bir Türk Telekom fiber hattında
+`blockcheck.sh` şunu HTTP, TLS 1.2 ve TLS 1.3'te birden geçirdi:
+
+```
+--filter-tcp=80,443 <HOSTLIST> --dpi-desync=fake,split2 --dpi-desync-split-pos=2
+  --dpi-desync-fooling=badseq --dpi-desync-badseq-increment=0
+  --dpi-desync-autottl=-5 --dpi-desync-cutoff=n4 --dpi-desync-repeats=6
+  --new --filter-udp=443 <HOSTLIST_NOAUTO> --dpi-desync=fake
+  --dpi-desync-repeats=6
+  --dpi-desync-fake-quic=/opt/zapret/files/fake/quic_initial_www_google_com.bin
+```
+
+Bu, GoodbyeDPI `-5` presetinin çevirisi: `-f 2 -e 2` → 2. konumda `split2`,
+`--reverse-frag` → `fake`+`split2` sıralaması, `--auto-ttl` →
+`--dpi-desync-autottl=-5`, `--max-payload` → `--dpi-desync-cutoff`. Ek olan
+`--dpi-desync-fooling=badseq`, GoodbyeDPI'nin `--wrong-seq` muadili ve hop
+sayısına bağlı olmadığı için ISS TTL davranışını değiştirse de bozulmuyor.
+
 ## Uyarılar
 
 - **Zapret IP seviyesindeki engelleri aşamaz**, yalnızca yol üzerindeki DPI'ı.
-  Adresle engellenen siteler engelli kalır.
+  Adresle engellenen siteler engelli kalır. Stratejiyi suçlamadan önce ikisini
+  ayırın: engelli adres genelde connect aşamasında asılı kalır, aktif DPI ise
+  milisaniyeler içinde TCP RST ile cevap verir. `curl -v` hangisi olduğunu
+  gösterir.
 - **Stratejiler eskir.** ISS'ler DPI'ı değiştirir; bugün çalışan gelecek ay
   durur. `blockcheck.sh`'yi tekrar çalıştırmak normal bakım adımı.
-- **QUIC/UDP 443** çoğu zaman kendi stratejisini ister (`--filter-udp=443`).
-- **Donanımsal offload etkileşimi.** `flow_offloading_hw` açıkken bir bağlantı
-  offload edildikten sonra ilk paketler netfilter'ı atlayabilir, dolayısıyla
-  desync uygulanmayı bırakır. Zapret çalışıp oturum ortasında duruyorsa
-  donanımsal offload'u kapatın:
-  ```sh
-  uci set firewall.@defaults[0].flow_offloading_hw='0'
-  uci commit firewall && /etc/init.d/firewall restart
-  ```
-  Bunun throughput maliyeti var. Bu SoC'de yazılımsal offload
-  (`flow_offloading='1'`, hardware `0`) olağan uzlaşma.
+- **QUIC/UDP 443** çoğu zaman kendi stratejisini ister (`--filter-udp=443`),
+  yukarıda ayrı bir `--new` bloğu olmasının sebebi bu.
 - **Kapsam.** Bu sayfa, DPI tabanlı sansürü aşmak için Zapret'in bu router'da
   nasıl çalıştırılacağını anlatıyor. Üçüncü taraf bir paket; upstream desteği
   bol-van/zapret ve remittor/zapret-openwrt'ta. Bulunduğunuz ülkede bunu
