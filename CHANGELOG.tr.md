@@ -10,6 +10,13 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
 ## 2026-12-08
 
 ### Eklendi
+- **Zapret önkoşulları** (`docs/ZAPRET.md`): imaj artık
+  [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt)'un
+  ihtiyaç duyduğu her şeyi taşıyor, böylece önceden derlenmiş `arm_cortex-a7`
+  `.apk` çalışırken kurulabiliyor. Zapret OpenWrt paket ağacında yok, ama kernel
+  bağımlılığı sonradan eklenemez; bu yüzden burada: `kmod-nft-queue` ve
+  `kmod-nfnetlink-queue` (NFQUEUE), `libnetfilter-queue1`, `coreutils` ve
+  `coreutils-sleep`/`-sort`, `gzip`.
 - **Operatör IPTV dokümanı** (`docs/IPTV.md`): Tivibu (VLAN 55) ve Superonline
   TV+ (VLAN 103) WAN fiberinde etiketli geliyor ve set-top box'a tek bir LAN
   soketinden etiketisiz verilmesi gerekiyor. EX530v'de bu **kernel yaması

@@ -86,6 +86,7 @@ docs/
   ROUTER-MODE.tr.md               dumb AP vs router mode, config'lerle
   USB-TETHERING.tr.md             telefon internetini USB'den yansıtma
   IPTV.tr.md                      operatör IPTV'si (Tivibu / TV+), switch seviyesinde
+  ZAPRET.tr.md                    DPI atlatma (zapret) önkoşulları ve kurulumu
   u-boot.tr.md                    vendor U-Boot: slot seçimi, image header, boot flag
   wifi-offload.tr.md              Wi-Fi datapath (PPE/WDMA/WED) ve NPU bring-up
 assets/
