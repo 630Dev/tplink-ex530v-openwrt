@@ -405,6 +405,73 @@ büyük kısmını korur.
 
 ---
 
+## 8. Operatör IPTV'si: switch seviyesinde VLAN köprüsü, kernel yaması yok
+
+Türk ISS'leri IPTV'yi **internetle aynı fiberde ikinci bir VLAN** olarak
+etiketleyip gönderiyor; set-top box ise bunu sıradan bir LAN soketinde
+etiketisiz bekliyor. Bu trafik yönlendirilmemeli — katman-2 geçiş, dolayısıyla
+yeri switch, router'ın forward yolculuğu değil. Kullanım, doğrulama ve uyarılar:
+[`IPTV.tr.md`](IPTV.tr.md).
+
+### Referans port neden yama gerektirdi, bu cihaz neden gerektirmiyor
+
+`EmreYavuzalp/openwrt-tplink-ex20v` aynı işi EN7528 üzerinde yapıyor; o çipte
+**dahili GSW var, harici switch yok**. Bunu bağlayacak bir DSA sürücüsü
+olmadığından `econet-eth`'i yamalıyor
+(`158-ex20v-internal-switch-vlan.patch`) ve switch VLAN tablosunu MMIO üzerinden
+programlıyor; port ve VLAN'ı çalışma anında seçmek için de bir `debugfs` düğmesi
+açıyor.
+
+EX530v'de **DSA ile sürülen bir MT7530** var ve mainline `mt7530` sürücüsü
+`mt7530_port_vlan_filtering()`'i zaten uyguluyor. Yani aynı donanım sonucu —
+IPTV VLAN'ı yalnızca switch'te, **CPU portu üyesi olmadan** — doğrudan
+`/etc/config/network`'ten çıkıyor. Kernel yaması yok, debugfs yok, kernel
+sürümü yükseldikçe taşınacak bir şey yok.
+
+### Eklenenler
+
+| Dosya | Ne yapıyor |
+|---|---|
+| `files/usr/sbin/iptv-apply` | `tivibu` (VLAN 55) / `tvplus` (VLAN 103) / `off` / `status`; `br-lan` device'ını ve `bridge-vlan` bölümlerini yeniden yazıyor |
+| `files/etc/config/iptv` | seçilen profili ve portu hatırlıyor; varsayılan `none` |
+| `files/etc/uci-defaults/98-iptv-reapply` | config sıfırlandıktan sonra kayıtlı profili yeniden uyguluyor; hiç profil seçilmemişse hiçbir şey yapmıyor |
+| `ip-bridge` paketi | `bridge` aracı; VLAN üyeliğini görmek ve doğrulamak için gerekli |
+
+`ip-bridge` önemli: `bridge -c vlan show` olmadan switch'in gerçekte ne
+programladığını kanıtlamanın yolu yok, burada sayılan tek kontrol de o.
+
+### Yazdığı config
+
+```
+VID 1    lan1, lan2              etiketisiz, pvid   normal LAN
+VID 100  wan                     etiketisiz, pvid   internet (br-lan.100)
+VID 103  wan (etiketli)
+         lan3 (etiketisiz, pvid)                    set-top box'a IPTV
+         -- br-lan host üyeliği yok --
+```
+
+Arayüzler VLAN device'larına taşınıyor (`network.lan.device='br-lan.1'`,
+`network.wan.device='br-lan.100'`) ve `wan6` da `wan`'ı takip ediyor; yoksa artık
+var olmayan bir netdev'i göstermeye devam ediyor. `iptv-apply` bu ayrıntıyı
+hallediyor; elle yazılan config'lerde genelde atlanıyor.
+
+### Ödünler ve dürüst uyarı
+
+- **Bir LAN soketi gidiyor.** Seçilen port (varsayılan `lan3`) artık normal LAN
+  portu değil.
+- **`wan` köprüye giriyor.** WAN arayüzü bundan sonra `wan` değil `br-lan.100`
+  olarak ifade ediliyor. USB tethering etkilenmiyor — `usbwan` ayrı bir arayüz.
+- **Offload etkileşimi yok.** IPTV akışı CPU'ya hiç ulaşmıyor, dolayısıyla
+  PPE/WED ayarları onun için geçerli değil.
+- **Gerçek bir set-top box ile doğrulanmadı.** VLAN modeli standart DSA ve sürücü
+  destekliyor, ama tam VLAN ID'leri, ISS'nin etiketleyip etiketlemediği ve
+  `wan`'ın `u*` mi `t` mi istediği hatta bağlı. Gelen sayılar başlangıç noktası,
+  garanti değil.
+- ONT'niz IPTV'yi zaten kendi portunda etiketisiz veriyorsa bunların hiçbirine
+  gerek yok.
+
+---
+
 ## Bilinçli dokunulmayanlar
 
 - `target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts` — upstream, bayt bayt aynı

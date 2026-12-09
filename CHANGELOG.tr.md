@@ -60,9 +60,10 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
   atlatmak. Paket listesi gerçek v0.3.0 manifestine göre düzeltildi, `v0.2.2`
   iddiası `v0.3.0` yapıldı ve `kmod-nft-tproxy` imajda olmadığı için `tpws`
   kullanılamaz olarak işaretlendi.
-- `docs/OUR-CHANGES.md` / `.tr.md` bir Zapret bölümü (7) kazandı, böylece
-  gerekçe diğer değişikliklerin yanında duruyor. Türkçe sayfa eksik olan USB
-  tethering bölümünü de kazandı ve numaralandırma artık İngilizcesiyle aynı.
+- `docs/OUR-CHANGES.md` / `.tr.md` bir Zapret bölümü (7) ve bir IPTV bölümü (8)
+  kazandı, böylece gerekçe diğer değişikliklerin yanında duruyor. Türkçe sayfa
+  eksik olan USB tethering bölümünü de kazandı ve numaralandırma artık
+  İngilizcesiyle aynı.
 - `openwrt/diffconfig`, mevcut imajı üreten build ağacından yeniden üretildi;
   artık USB tethering ve ttyd paketlerini gerçekten içeriyor.
 - Dokümanlar artık varsayılan olarak İngilizce. Her dokümanın `*.tr.md` ile

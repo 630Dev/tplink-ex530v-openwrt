@@ -397,6 +397,73 @@ throughput on this SoC.
 
 ---
 
+## 8. Carrier IPTV: a switch-level VLAN bridge, no kernel patch
+
+Turkish ISPs deliver IPTV as a **second VLAN tagged on the same fibre** as the
+internet, and the set-top box expects it untagged on a normal LAN socket. That
+traffic must not be routed — it is a layer-2 pass-through, so it belongs in the
+switch, not in the router's forwarding path. Full usage, verification and
+caveats: [`IPTV.md`](IPTV.md).
+
+### Why the reference port needed a patch and this one does not
+
+`EmreYavuzalp/openwrt-tplink-ex20v` does the same job on the EN7528, which has an
+**internal GSW and no external switch**. There is no DSA driver to hang this on,
+so it patches `econet-eth` (`158-ex20v-internal-switch-vlan.patch`) to program
+the switch VLAN table over MMIO, and exposes a `debugfs` knob to select the port
+and VLAN at runtime.
+
+The EX530v has an **MT7530 driven by DSA**, and the mainline `mt7530` driver
+already implements `mt7530_port_vlan_filtering()`. So the same hardware result —
+the IPTV VLAN exists only in the switch, with **no CPU port member** — comes
+straight out of `/etc/config/network`. No kernel patch, no debugfs, nothing to
+carry forward across kernel bumps.
+
+### What was added
+
+| File | What it does |
+|---|---|
+| `files/usr/sbin/iptv-apply` | `tivibu` (VLAN 55) / `tvplus` (VLAN 103) / `off` / `status`; rewrites the `br-lan` device and `bridge-vlan` sections |
+| `files/etc/config/iptv` | remembers the chosen profile and port; default `none` |
+| `files/etc/uci-defaults/98-iptv-reapply` | re-applies a saved profile after a config reset; does nothing if none was chosen |
+| `ip-bridge` package | the `bridge` tool, needed to inspect and verify VLAN membership |
+
+`ip-bridge` matters: without `bridge -c vlan show` there is no way to prove what
+the switch actually programmed, which is the only check that counts here.
+
+### The config it writes
+
+```
+VID 1    lan1, lan2              untagged, pvid   normal LAN
+VID 100  wan                     untagged, pvid   internet (br-lan.100)
+VID 103  wan (tagged)
+         lan3 (untagged, pvid)                    IPTV to set-top box
+         -- no br-lan host membership --
+```
+
+The interfaces move onto the VLAN devices (`network.lan.device='br-lan.1'`,
+`network.wan.device='br-lan.100'`), and `wan6` follows `wan` — otherwise it keeps
+pointing at a netdev that no longer exists. `iptv-apply` handles that detail;
+hand-written configs usually miss it.
+
+### Trade-offs and the honest caveat
+
+- **One LAN socket is lost.** The chosen port (`lan3` by default) stops being a
+  normal LAN port.
+- **`wan` moves into the bridge.** The WAN interface is then expressed as
+  `br-lan.100` rather than `wan`. USB tethering is unaffected — `usbwan` is a
+  separate interface.
+- **No offload interaction.** The IPTV stream never reaches the CPU, so PPE/WED
+  settings do not apply to it.
+- **Not verified against a real set-top box.** The VLAN model is standard DSA and
+  the driver supports it, but the exact VLAN IDs, whether your ISP tags or
+  untags, and whether `wan` needs `u*` or `t` all depend on the line. The numbers
+  shipped are a starting point, not a promise.
+- If your ONT already hands IPTV untagged on a dedicated port, none of this is
+  needed.
+
+---
+
 ## What is deliberately unchanged
 
 - `target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts` — upstream, byte-identical

@@ -60,10 +60,10 @@ Newest first. No version numbers — this is an overlay repo applied on top of
   "DPI bypass". The package list was corrected against the real v0.3.0
   manifest, the `v0.2.2` claim fixed to `v0.3.0`, and `tpws` marked unusable
   because `kmod-nft-tproxy` is not in the image.
-- `docs/OUR-CHANGES.md` / `.tr.md` gained a Zapret section (7) so the reasoning
-  sits next to the other changes. The Turkish page also gained the USB
-  tethering section it was missing, and its numbering now matches the English
-  one.
+- `docs/OUR-CHANGES.md` / `.tr.md` gained a Zapret section (7) and an IPTV
+  section (8), so the reasoning sits next to the other changes. The Turkish page
+  also gained the USB tethering section it was missing, and its numbering now
+  matches the English one.
 - `openwrt/diffconfig` regenerated from the build tree that produced the
   current image, so it now actually contains the USB tethering and ttyd
   packages instead of only the original set.
