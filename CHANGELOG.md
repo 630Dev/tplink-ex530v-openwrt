@@ -13,6 +13,7 @@ Newest first. No version numbers — this is an overlay repo applied on top of
 - **Zapret prerequisites** (`docs/ZAPRET.md`): the image now carries everything
   [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt) needs,
   so the prebuilt `arm_cortex-a7` `.apk` can be installed at runtime. Zapret is
+  a DPI / sansür bypass tool for getting past ISP-level censorship. It is
   not in the OpenWrt package tree, but its kernel dependency cannot be added
   after the fact, which is why it belongs here: `kmod-nft-queue` and
   `kmod-nfnetlink-queue` (NFQUEUE), `libnetfilter-queue1`, `coreutils` plus
@@ -54,6 +55,15 @@ Newest first. No version numbers — this is an overlay repo applied on top of
   speaks). `hostapd-mbedtls` is back.
 
 ### Changed
+- `docs/ZAPRET.md` and its Turkish twin now say plainly what the package is
+  for: getting past ISP-level DPI filtering and censorship, not a generic
+  "DPI bypass". The package list was corrected against the real v0.3.0
+  manifest, the `v0.2.2` claim fixed to `v0.3.0`, and `tpws` marked unusable
+  because `kmod-nft-tproxy` is not in the image.
+- `docs/OUR-CHANGES.md` / `.tr.md` gained a Zapret section (7) so the reasoning
+  sits next to the other changes. The Turkish page also gained the USB
+  tethering section it was missing, and its numbering now matches the English
+  one.
 - `openwrt/diffconfig` regenerated from the build tree that produced the
   current image, so it now actually contains the USB tethering and ttyd
   packages instead of only the original set.

@@ -27,7 +27,8 @@ Upstream'in hiçbir dosyası yeniden yorumlanmadı, hiçbir davranışı değiş
 | 6 | LuCI Terminal çalışıyor | `ttyd`, libwebsockets 5.1 ile açılır açılmaz kapanıyordu (tek satırlık upstream bug) ve iframe'i `https://` sayfada `http://` olduğu için mixed content olarak bloklanıyordu. İkisi de düzeltildi. |
 | 7 | Yerel `.apk` yükleme çalışıyor | LuCI'nin "Upload Package" özelliği yerel paketleri `UNTRUSTED signature` diye reddediyordu. |
 | 8 | Operatör IPTV'si, tek komut | `iptv-apply tivibu` / `tvplus`, Tivibu (VLAN 55) veya Superonline TV+ (VLAN 103) için switch seviyesinde VLAN köprüsü kuruyor; kernel yaması yok. `docs/IPTV.tr.md`. |
-| 9 | Build dokümanı baştan yazıldı | `docs/BUILD.tr.md`. Yolda bizi yanlış yere yönlendiren üç ortam sorununu anlatıyor. |
+| 9 | Zapret DPI atlatma / sansür bypass önkoşulları | Kernel modülleri (`kmod-nft-queue`, `kmod-nfnetlink-queue`) ve userspace lib'leri (`libnetfilter-queue1`, `coreutils`) imajda; böylece önceden derlenmiş `zapret` ve `luci-app-zapret` paketleri çalışırken kurulabiliyor. Bkz. `docs/ZAPRET.tr.md`. |
+| 10 | Build dokümanı baştan yazıldı | `docs/BUILD.tr.md`. Yolda bizi yanlış yere yönlendiren üç ortam sorununu anlatıyor. |
 
 Detaylı gerekçeler: [`docs/OUR-CHANGES.tr.md`](docs/OUR-CHANGES.tr.md).
 
@@ -86,7 +87,7 @@ docs/
   ROUTER-MODE.tr.md               dumb AP vs router mode, config'lerle
   USB-TETHERING.tr.md             telefon internetini USB'den yansıtma
   IPTV.tr.md                      operatör IPTV'si (Tivibu / TV+), switch seviyesinde
-  ZAPRET.tr.md                    DPI atlatma (zapret) önkoşulları ve kurulumu
+  ZAPRET.tr.md                    DPI / sansür bypass (zapret) önkoşulları ve kurulumu
   u-boot.tr.md                    vendor U-Boot: slot seçimi, image header, boot flag
   wifi-offload.tr.md              Wi-Fi datapath (PPE/WDMA/WED) ve NPU bring-up
 assets/

@@ -321,6 +321,82 @@ fewer moving parts.
 
 ---
 
+## 7. Zapret prerequisites: NFQUEUE for DPI / censorship bypass
+
+Zapret is a third-party package that gets around ISP-level DPI filtering and
+censorship: it rewrites packets so the middlebox cannot match its rules, without
+tunnelling anything. Full usage: [`ZAPRET.md`](ZAPRET.md).
+
+This fork does **not** ship Zapret. It ships the part that cannot be installed
+later. This target has no package feed, and `nfqws` needs kernel modules, which
+are tied to the exact kernel build. Install them at runtime and you get an ABI
+mismatch, not a working queue.
+
+| Package | Why it is here |
+|---|---|
+| `kmod-nft-queue` | the nftables `queue` target — how `nfqws` receives packets |
+| `kmod-nfnetlink-queue` | its netlink transport |
+| `libnetfilter-queue1` | userspace side of NFQUEUE |
+| `coreutils`, `coreutils-sleep`, `coreutils-sort` | zapret's shell scripts call them |
+| `gzip`, `curl` | config download and update |
+
+`nftables-json`, `kmod-nft-nat`, `kmod-nft-offload`, `libcap` and `zlib` were
+already in the image.
+
+### Install
+
+`remittor/zapret-openwrt` publishes `arm_cortex-a7` builds. Take
+`zapret-<ver>-r1.apk` and `luci-app-zapret-<ver>-r1.apk` from the release's
+`apk/` directory and:
+
+```sh
+apk add --allow-untrusted /tmp/zapret-<ver>-r1.apk
+apk add --allow-untrusted /tmp/luci-app-zapret-<ver>-r1.apk
+/etc/init.d/rpcd restart
+```
+
+`--allow-untrusted` is needed because the package is not signed by a key this
+system trusts. `files/usr/libexec/package-manager-call` already passes that flag
+for LuCI uploads, so the web "Upload Package" dialog works for them too.
+
+### The strategy is the whole job
+
+`nfqws` is only as good as its argument string. There is no universal value: it
+depends on the ISP's DPI. `blockcheck.sh` in `/opt/zapret` tests a matrix of
+strategies and prints the ones that pass:
+
+```sh
+cd /opt/zapret && ./blockcheck.sh
+```
+
+Paste the winner into LuCI → Services → Zapret and press Restart. Settings are
+not applied until you do.
+
+### Not included, on purpose
+
+- **`kmod-nft-tproxy`** — only needed by `tpws`, the transparent-proxy
+  alternative. The NFQUEUE path (`nfqws`) is the one this image supports.
+- **Zapret itself** — it changes often (strategies rot as ISPs update DPI), so it
+  is better installed and updated from its own releases than frozen into an
+  image.
+
+### Caveat that will bite
+
+Hardware flow offload is enabled by default on this build. Once a flow is
+offloaded into the PPE, later packets skip netfilter, so desync stops applying
+mid-connection: Zapret "works" for the first request and then appears to stop.
+If that happens:
+
+```sh
+uci set firewall.@defaults[0].flow_offloading_hw='0'
+uci commit firewall && /etc/init.d/firewall restart
+```
+
+Software offload (`flow_offloading='1'`) stays on, which keeps most of the
+throughput on this SoC.
+
+---
+
 ## What is deliberately unchanged
 
 - `target/linux/airoha/dts/en7523-tplink_ex530v_v1.dts` — upstream, byte-identical

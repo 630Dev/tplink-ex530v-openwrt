@@ -192,7 +192,33 @@ sorun değil.
 
 ---
 
-## 4. Build dokümanı
+## 4. USB tethering
+
+USB portuna takılan telefon WAN olur.
+
+| Telefon | Kernel modülü |
+|---|---|
+| Android (RNDIS) | `kmod-usb-net-rndis` |
+| Android (NCM) | `kmod-usb-net-cdc-ncm` |
+| Android (ECM) | `kmod-usb-net-cdc-ether` |
+| iPhone | `kmod-usb-net-ipheth` |
+
+Ayrıca iPhone'un güven el sıkışması için `usbmuxd` ve `libimobiledevice-utils`.
+
+`files/etc/uci-defaults/96-usb-tethering`, `usb0` üzerinde bir DHCP client
+oluşturuyor (`usbwan`, metric 10), kablolu WAN'ı metric 20'ye indiriyor ve
+`usbwan`'ı `wan` firewall zone'una ekliyor.
+`files/etc/hotplug.d/net/40-usb-tethering`, `usb0` göründüğünde `ifup`, kablo
+çekildiğinde `ifdown` çağırıyor.
+
+Detaylar: [`USB-TETHERING.tr.md`](USB-TETHERING.tr.md).
+
+Bunlar kernel modülü, dolayısıyla imaja derlenmek zorunda; çalışırken kurulamaz
+(hedefin paket feed'i yok).
+
+---
+
+## 5. Build dokümanı
 
 Bkz. [`BUILD.tr.md`](BUILD.tr.md). Üç ortam sorunu için yazıldı, çünkü her biri
 nedeninden başka bir yere işaret eden hata üretiyor:
@@ -206,7 +232,7 @@ nedeninden başka bir yere işaret eden hata üretiyor:
 
 ---
 
-## 5. LuCI Terminal: ttyd, HTTPS üzerinden
+## 6. LuCI Terminal: ttyd, HTTPS üzerinden
 
 Stok imajda iki belirti var:
 
@@ -300,6 +326,82 @@ Upstream'de `openwrt/packages#31418` olarak kayıtlı; bir PR da var (`#31426`).
 uhttpd altında reverse proxy de mixed content'i çözerdi, ama ttyd'nin WebSocket
 yükseltmesi ek proxy yapılandırması istiyor. ttyd'nin kendi TLS'i daha az
 hareketli parça demek.
+
+---
+
+## 7. Zapret önkoşulları: DPI / sansür bypass için NFQUEUE
+
+Zapret, ISS seviyesindeki DPI filtrelemesini ve sansürü atlatan üçüncü taraf bir
+paket: hiçbir şeyi tünellemeden paketleri yeniden yazıyor, böylece orta kutu
+kendi kurallarıyla eşleştiremiyor. Kullanım: [`ZAPRET.tr.md`](ZAPRET.tr.md).
+
+Bu fork Zapret'i **kurulu getirmiyor**. Sonradan kurulamayan parçayı getiriyor.
+Hedefin paket feed'i yok ve `nfqws` kernel modüllerine ihtiyaç duyuyor; kernel
+modülleri de tam kernel derlemesine bağlı. Çalışırken kurmaya kalkarsanız ABI
+uyuşmazlığı alırsınız, çalışan bir kuyruk değil.
+
+| Paket | Neden burada |
+|---|---|
+| `kmod-nft-queue` | nftables `queue` target'ı — `nfqws` paketleri böyle alıyor |
+| `kmod-nfnetlink-queue` | netlink taşıması |
+| `libnetfilter-queue1` | NFQUEUE'nun kullanıcı tarafı |
+| `coreutils`, `coreutils-sleep`, `coreutils-sort` | zapret scriptleri bunları çağırıyor |
+| `gzip`, `curl` | config indirme ve güncelleme |
+
+`nftables-json`, `kmod-nft-nat`, `kmod-nft-offload`, `libcap` ve `zlib` zaten
+imajdaydı.
+
+### Kurulum
+
+`remittor/zapret-openwrt` `arm_cortex-a7` derlemeleri yayınlıyor. Release'in
+`apk/` dizininden `zapret-<ver>-r1.apk` ve `luci-app-zapret-<ver>-r1.apk`
+dosyalarını alın ve:
+
+```sh
+apk add --allow-untrusted /tmp/zapret-<ver>-r1.apk
+apk add --allow-untrusted /tmp/luci-app-zapret-<ver>-r1.apk
+/etc/init.d/rpcd restart
+```
+
+`--allow-untrusted` gerekiyor çünkü paket bu sistemin güvendiği bir anahtarla
+imzalanmamış. `files/usr/libexec/package-manager-call` bu bayrağı LuCI
+yüklemelerinde zaten geçiyor, yani web'deki "Upload Package" diyalogu da çalışır.
+
+### İşin tamamı strateji
+
+`nfqws` ancak argüman dizisi kadar iyi. Evrensel bir değer yok; ISS'nin DPI'ına
+bağlı. `/opt/zapret` içindeki `blockcheck.sh` bir strateji matrisini dener ve
+geçenleri yazar:
+
+```sh
+cd /opt/zapret && ./blockcheck.sh
+```
+
+Kazananı LuCI → Services → Zapret'e yapıştırın ve Restart'a basın. O ana kadar
+ayarlar uygulanmaz.
+
+### Bilinçli olarak dahil edilmeyenler
+
+- **`kmod-nft-tproxy`** — yalnızca `tpws` (şeffaf proxy alternatifi) için gerekli.
+  Bu imajın desteklediği yol NFQUEUE (`nfqws`).
+- **Zapret'in kendisi** — sık değişiyor (ISS'ler DPI'ı güncelledikçe stratejiler
+  eskiyor), bu yüzden imaja dondurmak yerine kendi release'lerinden kurmak ve
+  güncellemek daha doğru.
+
+### Can sıkacak uyarı
+
+Bu derlemede donanımsal akış offload'u varsayılan açık. Bir akış PPE'ye offload
+edildikten sonra sonraki paketler netfilter'ı atlar, dolayısıyla desync
+bağlantının ortasında uygulanmayı bırakır: Zapret ilk istekte "çalışır", sonra
+durmuş gibi görünür. Böyle olursa:
+
+```sh
+uci set firewall.@defaults[0].flow_offloading_hw='0'
+uci commit firewall && /etc/init.d/firewall restart
+```
+
+Yazılımsal offload (`flow_offloading='1'`) açık kalır; bu SoC'de throughput'ın
+büyük kısmını korur.
 
 ---
 

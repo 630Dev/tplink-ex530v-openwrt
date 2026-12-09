@@ -13,7 +13,8 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
 - **Zapret önkoşulları** (`docs/ZAPRET.md`): imaj artık
   [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt)'un
   ihtiyaç duyduğu her şeyi taşıyor, böylece önceden derlenmiş `arm_cortex-a7`
-  `.apk` çalışırken kurulabiliyor. Zapret OpenWrt paket ağacında yok, ama kernel
+  `.apk` çalışırken kurulabiliyor. Zapret, ISS seviyesindeki sansürü aşmak için
+  bir DPI / sansür bypass aracı. OpenWrt paket ağacında yok, ama kernel
   bağımlılığı sonradan eklenemez; bu yüzden burada: `kmod-nft-queue` ve
   `kmod-nfnetlink-queue` (NFQUEUE), `libnetfilter-queue1`, `coreutils` ve
   `coreutils-sleep`/`-sort`, `gzip`.
@@ -54,6 +55,14 @@ Format: en son değişiklik en üstte. Sürüm numarası yok; bu bir overlay rep
   `hostapd-mbedtls` geri geldi.
 
 ### Değişti
+- `docs/ZAPRET.md` ve Türkçe eşi artık paketin ne için olduğunu açıkça yazıyor:
+  genel bir "DPI bypass" değil, ISS seviyesindeki DPI filtrelemesini ve sansürü
+  atlatmak. Paket listesi gerçek v0.3.0 manifestine göre düzeltildi, `v0.2.2`
+  iddiası `v0.3.0` yapıldı ve `kmod-nft-tproxy` imajda olmadığı için `tpws`
+  kullanılamaz olarak işaretlendi.
+- `docs/OUR-CHANGES.md` / `.tr.md` bir Zapret bölümü (7) kazandı, böylece
+  gerekçe diğer değişikliklerin yanında duruyor. Türkçe sayfa eksik olan USB
+  tethering bölümünü de kazandı ve numaralandırma artık İngilizcesiyle aynı.
 - `openwrt/diffconfig`, mevcut imajı üreten build ağacından yeniden üretildi;
   artık USB tethering ve ttyd paketlerini gerçekten içeriyor.
 - Dokümanlar artık varsayılan olarak İngilizce. Her dokümanın `*.tr.md` ile

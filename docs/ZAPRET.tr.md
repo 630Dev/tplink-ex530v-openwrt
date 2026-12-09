@@ -1,14 +1,19 @@
 [English](ZAPRET.md) · **Türkçe**
 
-# EX530v'de Zapret (DPI atlatma)
+# EX530v'de Zapret — DPI Atlatma / Sansür Bypass
 
 [Zapret](https://github.com/bol-van/zapret) bir VPN değil. IP'nizi değiştirmiyor,
 trafiği saklamıyor — paketleri öyle yeniden yazıyor ki derin paket denetimi
 (DPI) kendi kurallarıyla eşleştiremiyor. Tünel yok, dolayısıyla ek gecikme ve
 uzak sunucu da yok.
 
-Bu sayfa EX530v'de çalıştırmayı anlatıyor. Genel bir sansür aşma rehberi değil,
-kişisel kullanım için yazıldı.
+Amacı **ISS seviyesindeki DPI filtrelemesini ve sansürü atlatmak**: bağlantıyı
+sıfırlayan, TLS ClientHello'yu düşüren, DNS yanıtlarını değiştiren ya da belirli
+servisleri kısıtlayan müdahaleler. Paketler tünellenmek yerine yeniden
+şekillendirildiği için engel aradığı deseni hiç görmez, hedef sunucu ise sıradan
+bir bağlantı görür.
+
+Bu sayfa EX530v'de kendi ağınızda kişisel kullanım için çalıştırmayı anlatıyor.
 
 ## İmajda ne var
 
@@ -17,7 +22,7 @@ olarak [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt)
 tarafından dağıtılıyor. Ama ihtiyaç duyduğu her şey imajda olmak zorunda,
 özellikle kernel tarafı sonradan eklenemez.
 
-v0.2.2'den itibaren imajda tüm bağımlılıkları var:
+v0.3.0'dan itibaren imajda tüm bağımlılıkları var:
 
 | Paket | Neden |
 |---|---|
@@ -25,7 +30,7 @@ v0.2.2'den itibaren imajda tüm bağımlılıkları var:
 | `libnetfilter-queue1` | NFQUEUE'nun kullanıcı tarafı |
 | `coreutils`, `coreutils-sleep`, `coreutils-sort` | zapret scriptleri bunları kullanıyor |
 | `gzip`, `curl` | config indirme/güncelleme |
-| `nftables`, `kmod-nft-nat`, `kmod-nft-offload`, `libcap`, `zlib` | zaten vardı |
+| `nftables-json`, `kmod-nft-nat`, `kmod-nft-offload`, `libcap`, `zlib` | zaten vardı |
 
 Bunlardan biri eksikse paket yöneticisi zapret'i kurmayı reddeder; başka bir
 sorun aramadan önce bu listeyi kontrol edin.
@@ -82,8 +87,8 @@ Tipik biçim:
 ```
 
 `nfqws` genel seçim. `tpws` daha hafif bir alternatif, şeffaf proxy olarak
-çalışıyor; NFQUEUE yerine `kmod-nft-tproxy` istiyor ve nfqws hattınızda
-aksarsa denenmeye değer.
+çalışıyor; `kmod-nft-tproxy` istiyor ama o modül bu imajda **yok**, yani burada
+NFQUEUE (`nfqws`) yolunu kullanın.
 
 ## Gerçekten çalışıyor mu
 
@@ -121,5 +126,7 @@ sözdizimi hatası ya da eksik queue numarası.
   ```
   Bunun throughput maliyeti var. Bu SoC'de yazılımsal offload
   (`flow_offloading='1'`, hardware `0`) olağan uzlaşma.
-- **Bu bir sansür aşma rehberi olarak yazılmadı.** Üçüncü taraf bir paketi
-  çalıştırıyor; upstream desteği bol-van/zapret ve remittor/zapret-openwrt'ta.
+- **Kapsam.** Bu sayfa, DPI tabanlı sansürü aşmak için Zapret'in bu router'da
+  nasıl çalıştırılacağını anlatıyor. Üçüncü taraf bir paket; upstream desteği
+  bol-van/zapret ve remittor/zapret-openwrt'ta. Bulunduğunuz ülkede bunu
+  yasadışı kılan kurallar sizin sorumluluğunuzda, bu repo'nun değil.
