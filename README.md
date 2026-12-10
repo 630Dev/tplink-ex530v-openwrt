@@ -15,6 +15,29 @@ No upstream file has been reinterpreted; no upstream behaviour has been changed.
 
 ---
 
+## Hardware
+
+Taken from the upstream port's documentation
+([laserbirdx/tplink-ex530v-openwrt](https://github.com/laserbirdx/tplink-ex530v-openwrt)).
+
+| Component | Details |
+|---|---|
+| SoC | Airoha / EcoNet EN7523 (EN7562CT), dual-core ARM, 32-bit ARMv7 mode |
+| RAM | 512 MiB (496 MiB usable) |
+| Flash | 512 MiB SPI-NAND, Micron MT29F4G01ABAFD (256 KiB eraseblock, 4 KiB page) |
+| Wi-Fi | MediaTek MT7916 on PCIe, 2.4 GHz + 5 GHz 802.11ax (`mt7915e`), up to 160 MHz |
+| Ethernet | 4× GbE: `lan1`, `lan2`, `lan3`, `wan` |
+| USB | 1× USB port |
+| Serial | `ttyS0`, 115200 8N1, 3.3 V |
+| Bootloader | vendor EcoNet U-Boot 2014 (`ECNT>` prompt), dual-image (A/B) |
+| Stock firmware | Linux 4.4.115, slot A only (slot B empty from the factory) |
+
+The MAC address is read from the `misc` partition (`0x8f100`) and the MT7916
+calibration data from `misc` + `0x100000` (4 KiB), so nothing unit-specific has
+to be copied by hand.
+
+---
+
 ## What this fork does
 
 | # | Change | Why |
@@ -27,7 +50,7 @@ No upstream file has been reinterpreted; no upstream behaviour has been changed.
 | 6 | LuCI Terminal works | `ttyd` exited immediately with libwebsockets 5.1 (single-line upstream bug), and its iframe was `http://` on an `https://` page, so browsers blocked it as mixed content. Both fixed. |
 | 7 | Local `.apk` upload works | LuCI's "Upload Package" rejected locally built packages with `UNTRUSTED signature`. |
 | 8 | Carrier IPTV, one command | `iptv-apply tivibu` / `tvplus` sets up Tivibu (VLAN 55) or Superonline TV+ (VLAN 103) as a switch-level VLAN bridge, with no kernel patch. `docs/IPTV.md`. |
-| 9 | Zapret DPI bypass / sansür bypass prerequisites | Kernel modules (`kmod-nft-queue`, `kmod-nfnetlink-queue`) and userspace libs (`libnetfilter-queue1`, `coreutils`), so the prebuilt `zapret` and `luci-app-zapret` packages install at runtime. Plus a flowtable gate that keeps hardware offload usable: without it, offloaded flows skip netfilter and the bypass silently fails for LAN clients. See `docs/ZAPRET.md`. |
+| 9 | Zapret DPI bypass / censorship bypass prerequisites | Kernel modules (`kmod-nft-queue`, `kmod-nfnetlink-queue`) and userspace libs (`libnetfilter-queue1`, `coreutils`), so the prebuilt `zapret` and `luci-app-zapret` packages install at runtime. Plus a flowtable gate that keeps hardware offload usable: without it, offloaded flows skip netfilter and the bypass silently fails for LAN clients. See `docs/ZAPRET.md`. |
 | 10 | Build documentation rewritten | `docs/BUILD.md`. Covers three environment problems that each point somewhere other than the cause. |
 
 Full reasoning: [`docs/OUR-CHANGES.md`](docs/OUR-CHANGES.md).
@@ -89,7 +112,7 @@ docs/
   ROUTER-MODE.md               dumb AP vs router mode, with configs
   USB-TETHERING.md             share a phone's internet over USB
   IPTV.md                      carrier IPTV (Tivibu / TV+) switch-level bridge
-  ZAPRET.md                    DPI / sansür bypass (zapret) prerequisites and install
+  ZAPRET.md                    DPI / censorship bypass (zapret) prerequisites and install
   u-boot.md                    vendor U-Boot: slots, image header, boot flags
   wifi-offload.md              Wi-Fi datapath (PPE/WDMA/WED) and NPU bring-up
 assets/

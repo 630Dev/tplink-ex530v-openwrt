@@ -15,6 +15,29 @@ Upstream'in hiçbir dosyası yeniden yorumlanmadı, hiçbir davranışı değiş
 
 ---
 
+## Donanım
+
+Upstream portun dokümanından alındı
+([laserbirdx/tplink-ex530v-openwrt](https://github.com/laserbirdx/tplink-ex530v-openwrt)).
+
+| Bileşen | Detay |
+|---|---|
+| SoC | Airoha / EcoNet EN7523 (EN7562CT), çift çekirdek ARM, 32-bit ARMv7 modunda |
+| RAM | 512 MiB (496 MiB kullanılabilir) |
+| Flash | 512 MiB SPI-NAND, Micron MT29F4G01ABAFD (256 KiB silme bloğu, 4 KiB sayfa) |
+| Wi-Fi | PCIe üzerinde MediaTek MT7916, 2.4 GHz + 5 GHz 802.11ax (`mt7915e`), 160 MHz'e kadar |
+| Ethernet | 4× GbE: `lan1`, `lan2`, `lan3`, `wan` |
+| USB | 1× USB portu |
+| Seri | `ttyS0`, 115200 8N1, 3.3 V |
+| Bootloader | vendor EcoNet U-Boot 2014 (`ECNT>` istemi), çift imaj (A/B) |
+| Stok firmware | Linux 4.4.115, yalnızca slot A (slot B fabrikadan boş) |
+
+MAC adresi `misc` bölümünden (`0x8f100`), MT7916 kalibrasyon verisi `misc` +
+`0x100000` (4 KiB) adresinden okunuyor; yani cihaza özel hiçbir şeyin elle
+kopyalanması gerekmiyor.
+
+---
+
 ## Bu fork ne yapıyor
 
 | # | Değişiklik | Sebep |

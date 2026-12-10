@@ -22,7 +22,7 @@ Newest first. No version numbers — this is an overlay repo applied on top of
 - **Zapret prerequisites** (`docs/ZAPRET.md`): the image now carries everything
   [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt) needs,
   so the prebuilt `arm_cortex-a7` `.apk` can be installed at runtime. Zapret is
-  a DPI / sansür bypass tool for getting past ISP-level censorship. It is
+  a DPI / censorship bypass tool for getting past ISP-level censorship. It is
   not in the OpenWrt package tree, but its kernel dependency cannot be added
   after the fact, which is why it belongs here: `kmod-nft-queue` and
   `kmod-nfnetlink-queue` (NFQUEUE), `libnetfilter-queue1`, `coreutils` plus
